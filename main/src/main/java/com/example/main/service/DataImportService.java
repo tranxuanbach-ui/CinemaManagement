@@ -85,13 +85,33 @@ public class DataImportService {
         List<String> deletedMovieTitles = new ArrayList<>();
         int totalShowtimesImported = 0;
 
+        // Phim trong DB khớp với JSON (theo tên hoặc trailer); phim không khớp sẽ bị xóa ở cuối
+        Set<Long> matchedMovieIds = new HashSet<>();
+        Map<String, Movie> moviesByTrailerId = new HashMap<>();
+        for (Movie m : movieRepository.findAll()) {
+            String tid = extractTrailerId(m.getTrailer());
+            if (tid != null) moviesByTrailerId.putIfAbsent(tid, m);
+        }
+
         for (JsonNode mNode : rootNode) {
             String title = mNode.path("title").asText("").trim();
             if (title.isEmpty()) continue;
 
             List<ParsedShowtime> upcomingShowtimes = parseUpcomingShowtimes(mNode, today);
-            Optional<Movie> existingOpt = movieRepository.findByTitleIgnoreCase(title);
+            Optional<Movie> existingOpt = movieRepository.findByTitleIgnoreCase(title)
+                    .filter(m -> !matchedMovieIds.contains(m.getId()));
+            if (existingOpt.isEmpty()) {
+                // Cùng phim nhưng đổi tên (vd "Điểm Mù" -> "You Can See Everything - Điểm Mù"): khớp theo trailer
+                String tid = extractTrailerId(mNode.path("trailer").asText(""));
+                Movie byTrailer = tid != null ? moviesByTrailerId.get(tid) : null;
+                if (byTrailer != null && !matchedMovieIds.contains(byTrailer.getId())) {
+                    log.info("-> Phim '{}' (#{}) được đổi tên thành '{}' (khớp trailer)", byTrailer.getTitle(), byTrailer.getId(), title);
+                    byTrailer.setTitle(title);
+                    existingOpt = Optional.of(byTrailer);
+                }
+            }
             boolean isExisting = existingOpt.isPresent();
+            existingOpt.ifPresent(m -> matchedMovieIds.add(m.getId()));
 
             if (upcomingShowtimes.isEmpty()) {
                 if (isExisting) {
@@ -167,6 +187,7 @@ public class DataImportService {
             }
 
             currentMovie = movieRepository.save(currentMovie);
+            matchedMovieIds.add(currentMovie.getId());
 
             movieSystemLinkRepository.deleteByMovieId(currentMovie.getId());
             JsonNode detailLinkNode = mNode.path("detail_link");
@@ -204,7 +225,7 @@ public class DataImportService {
         showtimeRepository.flush();
 
         for (Movie m : movieRepository.findAll()) {
-            if (!showtimeRepository.existsByMovieId(m.getId())) {
+            if (!matchedMovieIds.contains(m.getId()) || !showtimeRepository.existsByMovieId(m.getId())) {
                 deletedMovieTitles.add(m.getTitle() + " (#" + m.getId() + ")");
                 deleteMovieCompletely(m);
             }
@@ -304,7 +325,6 @@ public class DataImportService {
         }
 
         String[] candidateResources = {
-                "data/dataPhimJava.json", "data/data_phim_java.json",
                 "data/data_phim_json.java"
         };
         for (String res : candidateResources) {
@@ -409,6 +429,15 @@ public class DataImportService {
         } catch (Exception e) {
             log.warn("Không thể tự động khởi tạo default_rating: {}", e.getMessage());
         }
+    }
+
+    private static final java.util.regex.Pattern YT_ID =
+            java.util.regex.Pattern.compile("(?:v=|embed/|youtu\\.be/)([\\w-]{11})");
+
+    private String extractTrailerId(String url) {
+        if (url == null || url.isBlank()) return null;
+        var m = YT_ID.matcher(url);
+        return m.find() ? m.group(1) : null;
     }
 
     private String normalize(String s) {
