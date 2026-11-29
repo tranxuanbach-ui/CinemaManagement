@@ -48,10 +48,10 @@ document.addEventListener("DOMContentLoaded", function () {
                         const rating = movie.rating != null ? `★ ${movie.rating}` : "Chưa có điểm";  const item = document.createElement("a"); item.href = `/series_detail.html?id=${movie.id}`;
                         item.className = "search-result-item";
                         item.innerHTML = `
-                            <img src="${poster}" class="search-result-img" alt="poster">
+                            <img src="${escapeHtml(safeUrl(poster, "/media/logo.png"))}" class="search-result-img" alt="poster">
                             <div class="search-result-info">
-                                <div class="search-result-title">${movie.title}</div>
-                                <div class="search-result-meta">Phim • ${year} •${rating}</div>
+                                <div class="search-result-title">${escapeHtml(movie.title)}</div>
+                                <div class="search-result-meta">Phim • ${escapeHtml(year)} • ${escapeHtml(rating)}</div>
                             </div>
                         `;
                         resultsList.appendChild(item);

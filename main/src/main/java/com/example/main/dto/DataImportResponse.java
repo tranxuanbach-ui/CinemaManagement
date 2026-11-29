@@ -19,6 +19,7 @@ public class DataImportResponse {
     private int deletedMovies;
     private int userWishlistsRemoved;
     private int totalShowtimesImported;
+    private int pastShowtimesDeleted;
     private List<String> deletedMovieTitles;
     private List<String> updatedMovieTitles;
     private List<String> createdMovieTitles;

@@ -87,16 +87,16 @@ async function initAuthUI() {
             }
         }
 
-        const avatarUrl = (currentUser.avatarUrl && currentUser.avatarUrl.trim() !== "")
-            ? currentUser.avatarUrl.trim()
-            : "/media/logo.png";
+        // Server trả về snake_case (avatar_url) nên đọc cả 2 kiểu tên trường
+        const rawAvatar = String(currentUser.avatarUrl || currentUser.avatar_url || "").trim();
+        const avatarUrl = rawAvatar !== "" ? rawAvatar : "/media/logo.png";
 
         authSection.innerHTML = `
             <div style="display: flex; align-items: center; gap: 10px;">
                 ${isAdmin ? `<a href="/admin" class="filter-button" style="text-decoration: none; display: inline-flex; align-items: center; gap: 4px; padding: 5px 12px; border-radius: 14px; background: #f1800f; color: #fff; font-size: 12px; font-weight: bold; white-space: nowrap;" title="Vào trang quản trị">⚙ Quản trị</a>` : ""}
                 <a href="/profile.html" class="header-user-profile-link" title="Xem và quản lý hồ sơ cá nhân">
-                    <img src="${avatarUrl}" alt="avatar" style="width: 22px; height: 22px; border-radius: 50%; object-fit: cover; border: 1.5px solid var(--accent-color); background: var(--bg-card);" onerror="this.src='/media/logo.png'" />
-                    <span>${displayName}</span>
+                    <img src="${escapeHtml(safeUrl(avatarUrl, '/media/logo.png'))}" alt="avatar" style="width: 22px; height: 22px; border-radius: 50%; object-fit: cover; border: 1.5px solid var(--accent-color); background: var(--bg-card);" onerror="this.src='/media/logo.png'" />
+                    <span>${escapeHtml(displayName)}</span>
                 </a>
                 <button type="button" id="logout-btn" class="theme-toggle" style="width: auto; min-width: unset; padding: 5px 12px; border-radius: 14px; font-size: 12px; font-weight: 600;">
                     Thoát
@@ -140,25 +140,25 @@ function injectAuthModals() {
                 <div id="auth-error-msg" style="display: none; background: rgba(231, 76, 60, 0.2); border: 1px solid #e74c3c; color: #ff6b6b; padding: 10px; border-radius: 6px; font-size: 13px; margin-bottom: 15px;"></div>
 
                 <form id="login-form" style="display: flex; flex-direction: column; gap: 14px;">
-                    <input type="text" id="login-username" placeholder="Tên đăng nhập hoặc Email" required
+                    <input type="text" id="login-username" placeholder="Tên đăng nhập hoặc Email" required autocomplete="username"
                            style="padding: 11px 14px; border-radius: 6px; border: 1px solid #555; background: var(--bg-main); color: var(--text-main); outline: none;" />
-                    <input type="password" id="login-password" placeholder="Mật khẩu" required
+                    <input type="password" id="login-password" placeholder="Mật khẩu" required autocomplete="current-password"
                            style="padding: 11px 14px; border-radius: 6px; border: 1px solid #555; background: var(--bg-main); color: var(--text-main); outline: none;" />
                     <div style="display: flex; align-items: center; justify-content: space-between; font-size: 13px;">
                         <label style="display: inline-flex; align-items: center; gap: 8px; cursor: pointer; color: var(--text-muted); user-select: none;">
                             <input type="checkbox" id="user-remember-password" style="accent-color: var(--accent-color); width: 15px; height: 15px; cursor: pointer;" />
-                            Ghi nhớ mật khẩu
+                            Ghi nhớ tên đăng nhập
                         </label>
                     </div>
                     <button type="submit" class="apply-filter" style="margin-top: 5px;">ĐĂNG NHẬP</button>
                 </form>
 
                 <form id="register-form" style="display: none; flex-direction: column; gap: 14px;">
-                    <input type="text" id="reg-username" placeholder="Tên đăng nhập" required
+                    <input type="text" id="reg-username" placeholder="Tên đăng nhập" required autocomplete="username"
                            style="padding: 11px 14px; border-radius: 6px; border: 1px solid #555; background: var(--bg-main); color: var(--text-main); outline: none;" />
                     <input type="email" id="reg-email" placeholder="Email" required
                            style="padding: 11px 14px; border-radius: 6px; border: 1px solid #555; background: var(--bg-main); color: var(--text-main); outline: none;" />
-                    <input type="password" id="reg-password" placeholder="Mật khẩu (tối thiểu 6 ký tự)" required
+                    <input type="password" id="reg-password" placeholder="Mật khẩu (tối thiểu 6 ký tự)" required autocomplete="new-password"
                            style="padding: 11px 14px; border-radius: 6px; border: 1px solid #555; background: var(--bg-main); color: var(--text-main); outline: none;" />
                     <button type="submit" class="apply-filter" style="margin-top: 5px;">TẠO TÀI KHOẢN</button>
                 </form>
@@ -176,14 +176,13 @@ function injectAuthModals() {
     const errBox = document.getElementById("auth-error-msg");
     const rememberUserCb = document.getElementById("user-remember-password");
 
-    // Tự động khôi phục mật khẩu đã lưu (nếu có)
+    // Chỉ ghi nhớ tên đăng nhập. KHÔNG lưu mật khẩu vào localStorage (đọc được bằng JS -> rủi ro XSS/máy dùng chung);
+    // việc nhớ mật khẩu để trình quản lý mật khẩu của trình duyệt đảm nhiệm (autocomplete).
+    localStorage.removeItem("cinema_user_password"); // dọn mật khẩu đã lưu từ phiên bản cũ
     const savedUser = localStorage.getItem("cinema_user_username");
-    const savedPass = localStorage.getItem("cinema_user_password");
-    if (savedUser && savedPass) {
+    if (savedUser) {
         const uInput = document.getElementById("login-username");
-        const pInput = document.getElementById("login-password");
         if (uInput) uInput.value = savedUser;
-        if (pInput) pInput.value = savedPass;
         if (rememberUserCb) rememberUserCb.checked = true;
     }
 
@@ -233,10 +232,8 @@ function injectAuthModals() {
             if (res.ok && data.success !== false) {
                 if (rememberUserCb && rememberUserCb.checked) {
                     localStorage.setItem("cinema_user_username", username);
-                    localStorage.setItem("cinema_user_password", password);
                 } else {
                     localStorage.removeItem("cinema_user_username");
-                    localStorage.removeItem("cinema_user_password");
                 }
                 window.location.reload();
             } else {
@@ -299,9 +296,9 @@ async function renderFollowingPage() {
         }
 
         grid.innerHTML = items.map(item => {
-            const mId = item.movieId || item.movie_id;
-            const title = item.movieTitle || item.movie_title || "Phim";
-            const poster = item.moviePosterUrl || item.movie_poster_url || "/media/logo.png";
+            const mId = Number(item.movieId || item.movie_id);
+            const title = escapeHtml(item.movieTitle || item.movie_title || "Phim");
+            const poster = escapeHtml(safeUrl(item.moviePosterUrl || item.movie_poster_url, "/media/logo.png"));
             
             return `
                 <div class="movie-card" style="position: relative;">
@@ -387,15 +384,15 @@ function createMovieCardHTML(movie, showReleaseDate = false) {
 
     const subText =
         showReleaseDate && m.releaseDate
-            ? `Ngày chiếu: ${formatDateVN(m.releaseDate)}`
+            ? `Ngày chiếu: ${escapeHtml(formatDateVN(m.releaseDate))}`
             : ratingDisplay;
 
     return `
         <div class="movie-card">
             <a href="/series_detail.html?id=${m.id}" style="text-decoration: none; color: inherit; display: flex; flex-direction: column; height: 100%;">
-                <img src="${m.posterUrl}" alt="${m.title}" class="poster-img" />
+                <img src="${escapeHtml(safeUrl(m.posterUrl, "/media/logo.png"))}" alt="${escapeHtml(m.title)}" class="poster-img" />
                 <div class="movie-info">
-                    <h3>${m.title}</h3>
+                    <h3>${escapeHtml(m.title)}</h3>
                     <p>${subText}</p>
                 </div>
             </a>
@@ -437,8 +434,8 @@ function renderHeaderGenres(movies) {
             .map(
                 (g) => `
                 <label class="filter-checkbox">
-                    <input type="checkbox" name="genre" value="${g}" ${urlGenres.includes(g) ? "checked" : ""} />
-                    ${g}
+                    <input type="checkbox" name="genre" value="${escapeHtml(g)}" ${urlGenres.includes(g) ? "checked" : ""} />
+                    ${escapeHtml(g)}
                 </label>
             `
             )
@@ -587,7 +584,7 @@ function createRecommendItemHTML(movie, rank) {
 
     // Thể loại chính của phim
     const firstGenre = m.genres && m.genres.length > 0 ? m.genres[0] : "";
-    const genreTag = firstGenre ? `<span class="recommend-genre-tag">${firstGenre}</span>` : "";
+    const genreTag = firstGenre ? `<span class="recommend-genre-tag">${escapeHtml(firstGenre)}</span>` : "";
 
     // Huy hiệu mức độ phù hợp (%) từ hệ thống Recommendation backend
     let matchTagHTML = "";
@@ -605,10 +602,10 @@ function createRecommendItemHTML(movie, rank) {
     }
 
     return `
-        <a href="/series_detail.html?id=${m.id}" class="recommend-item" title="${m.title}">
+        <a href="/series_detail.html?id=${m.id}" class="recommend-item" title="${escapeHtml(m.title)}">
             <div class="recommend-poster-wrap">
                 ${rankBadge}
-                <img src="${m.posterUrl}" alt="${m.title}" class="recommend-poster-img" loading="lazy" onerror="this.src='/media/logo.png'" />
+                <img src="${escapeHtml(safeUrl(m.posterUrl, "/media/logo.png"))}" alt="${escapeHtml(m.title)}" class="recommend-poster-img" loading="lazy" onerror="this.src='/media/logo.png'" />
                 <div class="recommend-play-icon">
                     <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor">
                         <path d="M8 5v14l11-7z"/>
@@ -616,7 +613,7 @@ function createRecommendItemHTML(movie, rank) {
                 </div>
             </div>
             <div class="recommend-info">
-                <h4 class="recommend-movie-title">${m.title}</h4>
+                <h4 class="recommend-movie-title">${escapeHtml(m.title)}</h4>
                 <div class="recommend-meta-row">
                     <span class="recommend-rating">★ ${rating}</span>
                     ${genreTag}
@@ -811,7 +808,7 @@ async function renderMovieDetailPage() {
 
     const posterBox = document.querySelector(".detail-poster-box");
     if (posterBox) {
-        posterBox.innerHTML = `<img src="${movie.posterUrl}" alt="${movie.title}" class="detail-poster">`;
+        posterBox.innerHTML = `<img src="${escapeHtml(safeUrl(movie.posterUrl, "/media/logo.png"))}" alt="${escapeHtml(movie.title)}" class="detail-poster">`;
     }
 
     const titleEl = document.querySelector(".detail-title");
@@ -847,7 +844,7 @@ async function renderMovieDetailPage() {
                 <h2>Trailer</h2>
                 <div class="youtube-player">
                     <iframe src="https://www.youtube.com/embed/${ytMatch[1]}"
-                        title="Trailer ${movie.title}" frameborder="0" allowfullscreen>
+                        title="Trailer ${escapeHtml(movie.title)}" frameborder="0" allowfullscreen>
                     </iframe>
                 </div>
             `;
@@ -861,6 +858,23 @@ async function renderMovieDetailPage() {
 }
 
 
+// Ngày hôm nay theo giờ máy người dùng, dạng "yyyy-MM-dd" (cùng định dạng show_date từ API)
+function getTodayIsoDate() {
+    const d = new Date();
+    const mm = String(d.getMonth() + 1).padStart(2, "0");
+    const dd = String(d.getDate()).padStart(2, "0");
+    return `${d.getFullYear()}-${mm}-${dd}`;
+}
+
+// Ẩn các suất chiếu đã qua ngày (ngày chiếu < hôm nay)
+function filterUpcomingShowtimes(showtimes) {
+    if (!Array.isArray(showtimes)) return [];
+    const today = getTodayIsoDate();
+    return showtimes.filter(st => {
+        const date = st.show_date || st.showDate;
+        return date && String(date) >= today;
+    });
+}
 
 async function loadCinemasIntoModal(movieId) {
     console.log("BẮT ĐẦU loadCinemasIntoModal, movieId =", movieId);
@@ -878,7 +892,7 @@ async function loadCinemasIntoModal(movieId) {
         }
 
         const raw = await res.json();
-        const movieShowtimes = Array.isArray(raw) ? raw : (raw.data || []);
+        const movieShowtimes = filterUpcomingShowtimes(Array.isArray(raw) ? raw : (raw.data || []));
         console.log("DANH SÁCH SUẤT CHIẾU CỦA PHIM:", movieShowtimes.length);
 
         // Nếu phim không có lịch chiếu ở bất kỳ rạp nào: ẩn toàn bộ, không đề xuất rạp nào!
@@ -934,9 +948,9 @@ async function loadCinemasIntoModal(movieId) {
             .map(([systemId, group]) => `
                 <div
                     class="watch-item cinema-system-item"
-                    data-system-id="${systemId}"
+                    data-system-id="${escapeHtml(systemId)}"
                 >
-                    ${group.name}
+                    ${escapeHtml(group.name)}
                 </div>
             `)
             .join("");
@@ -963,11 +977,11 @@ async function loadCinemasIntoModal(movieId) {
                         .map(cinema => `
                             <div
                                 class="watch-item cinema-branch"
-                                data-cinema-id="${cinema.id}"
-                                data-cinema-name="${cinema.name}"
-                                data-system-id="${systemId}"
+                                data-cinema-id="${escapeHtml(cinema.id)}"
+                                data-cinema-name="${escapeHtml(cinema.name)}"
+                                data-system-id="${escapeHtml(systemId)}"
                             >
-                                ${cinema.name}
+                                ${escapeHtml(cinema.name)}
                             </div>
                         `)
                         .join("");
@@ -1094,7 +1108,7 @@ async function loadShowtimes(movieId, cinemaId) {
             throw new Error(result.message || "Lỗi lấy lịch chiếu");
         }
 
-        return result.data || [];
+        return filterUpcomingShowtimes(result.data || []);
 
     } catch (error) {
         console.error("Lỗi tải lịch chiếu:", error);
@@ -1120,16 +1134,16 @@ function renderShowtimes(showtimes, detailLink) {
     box.innerHTML = `
         <div class="showtime-version-list">
             ${versions.map(version => `
-                <button class="showtime-version-btn" data-version="${version}">
-                    ${version}
+                <button class="showtime-version-btn" data-version="${escapeHtml(version)}">
+                    ${escapeHtml(version)}
                 </button>
             `).join("")}
         </div>
 
         <div class="showtime-date-list">
             ${dates.map(date => `
-                <button class="showtime-date-btn" data-date="${date}">
-                    ${date.split("-").reverse().join("/")}
+                <button class="showtime-date-btn" data-date="${escapeHtml(date)}">
+                    ${escapeHtml(String(date).split("-").reverse().join("/"))}
                 </button>
             `).join("")}
         </div>
@@ -1195,8 +1209,8 @@ function renderShowtimes(showtimes, detailLink) {
         results.innerHTML = `
             <div class="showtime-time-list">
                 ${filtered.map(item => `
-                    <button class="showtime-time-btn" data-id="${item.id}">
-                        ${item.show_time}
+                    <button class="showtime-time-btn" data-id="${escapeHtml(item.id)}">
+                        ${escapeHtml(item.show_time)}
                     </button>
                 `).join("")}
             </div>

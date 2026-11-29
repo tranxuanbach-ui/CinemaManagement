@@ -6,7 +6,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Hệ Thống Quản Trị - PHIMMOI Cinema</title>
     <link rel="icon" href="/media/logo.png" type="image/png">
-    <link rel="stylesheet" href="/css/admin.css?v=4">
+    <link rel="stylesheet" href="/css/admin.css">
     <script>
         if (localStorage.getItem("theme") === "light") {
             document.documentElement.classList.add("light-mode");
@@ -43,7 +43,7 @@
                 <div class="form-group" style="text-align: left; margin-bottom: 16px;">
                     <label style="display: inline-flex; align-items: center; gap: 8px; cursor: pointer; font-size: 13.5px; color: var(--text-secondary); user-select: none;">
                         <input type="checkbox" id="admin-remember-password" style="accent-color: var(--accent); width: 16px; height: 16px; cursor: pointer;">
-                        Ghi nhớ mật khẩu
+                        Ghi nhớ tên đăng nhập
                     </label>
                 </div>
                 <div id="login-error-msg"
@@ -773,6 +773,7 @@
                     <div class="form-group">
                         <label>Avatar URL (Tùy chọn)</label>
                         <input type="url" id="user-avatar" placeholder="https://example.com/avatar.jpg">
+                        <small style="display:block; color: var(--text-muted); font-size: 12px; margin-top: 5px;">Để trống để dùng logo mặc định của web.</small>
                     </div>
                 </div>
                 <div class="modal-footer">
@@ -806,8 +807,10 @@
     <!-- Toast Notifications Container -->
     <div id="toast-container"></div>
 
+    <script src="/js/common.js"></script>
     <script src="/js/BL_mode.js"></script>
-    <script src="/js/admin.js?v=4"></script>
+    <script src="/js/password_toggle.js"></script>
+    <script src="/js/admin.js"></script>
 </body>
 
 </html>

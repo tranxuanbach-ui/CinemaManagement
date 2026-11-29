@@ -3,6 +3,7 @@
 // =============================================================================
 
 const API_BASE = "/api";
+const DEFAULT_AVATAR = "/media/logo.png"; // Logo mặc định của web khi người dùng không đặt avatar
 
 // State
 let currentUser = null;
@@ -187,6 +188,7 @@ async function loadAllData() {
 // ==================== MODAL HELPERS ====================
 function openModal(id) {
     const el = document.getElementById(id);
+    if (el && window.hidePasswords) window.hidePasswords(el); // luôn ẩn mật khẩu khi mở modal
     if (el) el.classList.add("active");
 }
 
@@ -246,13 +248,12 @@ document.addEventListener("DOMContentLoaded", function () {
 function setupForms() {
     // 1. Login Form
     const rememberCb = document.getElementById("admin-remember-password");
+    // Chỉ ghi nhớ tên đăng nhập, KHÔNG lưu mật khẩu vào localStorage
+    localStorage.removeItem("cinema_admin_password"); // dọn mật khẩu đã lưu từ phiên bản cũ
     const savedUser = localStorage.getItem("cinema_admin_username");
-    const savedPass = localStorage.getItem("cinema_admin_password");
-    if (savedUser && savedPass) {
+    if (savedUser) {
         const uInput = document.getElementById("login-username");
-        const pInput = document.getElementById("login-password");
         if (uInput) uInput.value = savedUser;
-        if (pInput) pInput.value = savedPass;
         if (rememberCb) rememberCb.checked = true;
     }
 
@@ -274,10 +275,8 @@ function setupForms() {
                 if (user.role === "ADMIN" || user.role === "STAFF") {
                     if (rememberCb && rememberCb.checked) {
                         localStorage.setItem("cinema_admin_username", username);
-                        localStorage.setItem("cinema_admin_password", password);
                     } else {
                         localStorage.removeItem("cinema_admin_username");
-                        localStorage.removeItem("cinema_admin_password");
                     }
 
                     currentUser = user;
@@ -376,11 +375,11 @@ function updateOverviewStats() {
     }
     tbody.innerHTML = recents.map(m => {
         const poster = m.poster_url || "/media/logo.png";
-        const genres = Array.isArray(m.genres) ? m.genres.map(g => `<span class="badge-tag">${typeof g === "string" ? g : g.name}</span>`).join("") : "";
+        const genres = Array.isArray(m.genres) ? m.genres.map(g => `<span class="badge-tag">${escapeHtml(typeof g === "string" ? g : g.name)}</span>`).join("") : "";
         return `
             <tr>
-                <td><img src="${poster}" class="poster-thumb" alt="poster"></td>
-                <td style="font-weight:600; color:var(--text-primary);">${m.title}</td>
+                <td><img src="${escapeHtml(safeUrl(poster, "/media/logo.png"))}" class="poster-thumb" alt="poster"></td>
+                <td style="font-weight:600; color:var(--text-primary);">${escapeHtml(m.title)}</td>
                 <td>${genres || "—"}</td>
                 <td>${m.runtime_minutes || "—"} phút</td>
                 <td><span style="color:var(--gold); font-weight:700;">★ ${m.rating ?? "—"}</span></td>
@@ -426,19 +425,19 @@ function renderMoviesTable() {
 
     tbody.innerHTML = filtered.map(m => {
         const poster = m.poster_url || "/media/logo.png";
-        const genres = Array.isArray(m.genres) ? m.genres.map(g => `<span class="badge-tag">${typeof g === "string" ? g : g.name}</span>`).join("") : "";
+        const genres = Array.isArray(m.genres) ? m.genres.map(g => `<span class="badge-tag">${escapeHtml(typeof g === "string" ? g : g.name)}</span>`).join("") : "";
         return `
             <tr>
                 <td>#${m.id}</td>
-                <td><img src="${poster}" class="poster-thumb" alt="poster"></td>
-                <td style="font-weight:600; color:var(--text-primary);">${m.title}</td>
+                <td><img src="${escapeHtml(safeUrl(poster, "/media/logo.png"))}" class="poster-thumb" alt="poster"></td>
+                <td style="font-weight:600; color:var(--text-primary);">${escapeHtml(m.title)}</td>
                 <td>${genres || "—"}</td>
                 <td><span style="color:var(--gold); font-weight:700;">★ ${m.rating ?? "N/A"}</span></td>
                 <td>${m.runtime_minutes || "—"}p</td>
                 <td>${m.release_date || "—"}</td>
                 <td style="text-align: right; white-space: nowrap;">
                     <button class="admin-btn btn-sm btn-edit" onclick="openEditMovieModal(${m.id})">Sửa</button>
-                    <button class="admin-btn btn-sm btn-delete" onclick="confirmDeleteMovie(${m.id}, '${escapeHtml(m.title)}')">Xóa</button>
+                    <button class="admin-btn btn-sm btn-delete" onclick="confirmDeleteMovie(${m.id}, '${escapeJsArg(m.title)}')">Xóa</button>
                 </td>
             </tr>
         `;
@@ -450,7 +449,7 @@ function populateMovieFilterDropdowns() {
     const linkMovieSelect = document.getElementById("link-form-movie");
     const showtimeMovieSelect = document.getElementById("showtime-form-movie");
 
-    const movieOpts = allMovies.map(m => `<option value="${m.id}">${m.title} (ID: ${m.id})</option>`).join("");
+    const movieOpts = allMovies.map(m => `<option value="${m.id}">${escapeHtml(m.title)} (ID: ${m.id})</option>`).join("");
 
     if (movieFilter) movieFilter.innerHTML = `<option value="">Tất cả phim</option>` + movieOpts;
     if (linkMovieSelect) linkMovieSelect.innerHTML = `<option value="">-- Chọn phim --</option>` + movieOpts;
@@ -490,7 +489,7 @@ function renderGenreCheckboxes(selectedIds = []) {
         return `
             <label class="genre-label">
                 <input type="checkbox" name="movie-genres" value="${g.id}" ${isChecked ? "checked" : ""}>
-                <span>${g.name}</span>
+                <span>${escapeHtml(g.name)}</span>
             </label>
         `;
     }).join("");
@@ -554,7 +553,7 @@ function confirmDeleteMovie(id, title) {
 async function triggerDataImport() {
     openConfirmModal({
         title: "Đồng bộ dữ liệu từ JSON?",
-        message: "Hệ thống sẽ cập nhật toàn bộ phim và lịch chiếu từ file data_phim_java.json. Các phim không có trong file sẽ bị xóa (tự động xóa khỏi danh sách theo dõi của người dùng), các phim có sẵn sẽ được cập nhật lại toàn bộ lịch chiếu. Bạn có chắc muốn tiếp tục?",
+        message: "Hệ thống sẽ cập nhật toàn bộ phim và lịch chiếu từ file data_phim_java.json. Lịch chiếu đã qua ngày sẽ bị xóa, phim mới sẽ được thêm vào, phim cũ được cập nhật lịch chiếu mới. Phim nào không còn lịch chiếu từ hôm nay trở đi sẽ bị xóa (tự động xóa khỏi danh sách theo dõi của người dùng). Bạn có chắc muốn tiếp tục?",
         icon: "📥",
         btnText: "Bắt đầu Đồng bộ",
         btnColor: "#27ae60",
@@ -638,10 +637,10 @@ function renderGenresTable() {
     tbody.innerHTML = filtered.map(g => `
         <tr>
             <td>#${g.id}</td>
-            <td style="font-weight:600; color:var(--text-primary);">${g.name}</td>
+            <td style="font-weight:600; color:var(--text-primary);">${escapeHtml(g.name)}</td>
             <td style="text-align: right;">
-                <button class="admin-btn btn-sm btn-edit" onclick="openEditGenreModal(${g.id}, '${escapeHtml(g.name)}')">Sửa</button>
-                <button class="admin-btn btn-sm btn-delete" onclick="confirmDeleteGenre(${g.id}, '${escapeHtml(g.name)}')">Xóa</button>
+                <button class="admin-btn btn-sm btn-edit" onclick="openEditGenreModal(${g.id}, '${escapeJsArg(g.name)}')">Sửa</button>
+                <button class="admin-btn btn-sm btn-delete" onclick="confirmDeleteGenre(${g.id}, '${escapeJsArg(g.name)}')">Xóa</button>
             </td>
         </tr>
     `).join("");
@@ -650,7 +649,7 @@ function renderGenresTable() {
 function populateGenreDropdowns() {
     const filter = document.getElementById("movie-genre-filter");
     if (!filter) return;
-    filter.innerHTML = `<option value="">Tất cả thể loại</option>` + allGenres.map(g => `<option value="${g.name}">${g.name}</option>`).join("");
+    filter.innerHTML = `<option value="">Tất cả thể loại</option>` + allGenres.map(g => `<option value="${escapeHtml(g.name)}">${escapeHtml(g.name)}</option>`).join("");
 }
 
 function openCreateGenreModal() {
@@ -732,10 +731,10 @@ function renderSystemsTable() {
     tbody.innerHTML = allSystems.map(s => `
         <tr>
             <td>#${s.id}</td>
-            <td style="font-weight:600; color:var(--text-primary);">${s.name}</td>
+            <td style="font-weight:600; color:var(--text-primary);">${escapeHtml(s.name)}</td>
             <td style="text-align: right;">
-                <button class="admin-btn btn-sm btn-edit" onclick="openEditSystemModal(${s.id}, '${escapeHtml(s.name)}')">Sửa</button>
-                <button class="admin-btn btn-sm btn-delete" onclick="confirmDeleteSystem(${s.id}, '${escapeHtml(s.name)}')">Xóa</button>
+                <button class="admin-btn btn-sm btn-edit" onclick="openEditSystemModal(${s.id}, '${escapeJsArg(s.name)}')">Sửa</button>
+                <button class="admin-btn btn-sm btn-delete" onclick="confirmDeleteSystem(${s.id}, '${escapeJsArg(s.name)}')">Xóa</button>
             </td>
         </tr>
     `).join("");
@@ -747,7 +746,7 @@ function populateSystemDropdowns() {
     const cinemaFormSystem = document.getElementById("cinema-form-system");
     const linkFormSystem = document.getElementById("link-form-system");
 
-    const options = allSystems.map(s => `<option value="${s.id}">${s.name}</option>`).join("");
+    const options = allSystems.map(s => `<option value="${s.id}">${escapeHtml(s.name)}</option>`).join("");
 
     if (filterSelect) filterSelect.innerHTML = `<option value="">Tất cả hệ thống rạp</option>` + options;
     if (linkFilterSelect) linkFilterSelect.innerHTML = `<option value="">Tất cả hệ thống</option>` + options;
@@ -845,11 +844,11 @@ function renderCinemasTable() {
     tbody.innerHTML = filtered.map(c => `
         <tr>
             <td>#${c.id}</td>
-            <td style="font-weight:600; color:var(--text-primary);">${c.name}</td>
-            <td><span class="badge-tag" style="background:#2980b9;">${c.system_name || c.systemName || "—"}</span></td>
+            <td style="font-weight:600; color:var(--text-primary);">${escapeHtml(c.name)}</td>
+            <td><span class="badge-tag" style="background:#2980b9;">${escapeHtml(c.system_name || c.systemName || "—")}</span></td>
             <td style="text-align: right;">
                 <button class="admin-btn btn-sm btn-edit" onclick="openEditCinemaModal(${c.id})">Sửa</button>
-                <button class="admin-btn btn-sm btn-delete" onclick="confirmDeleteCinema(${c.id}, '${escapeHtml(c.name)}')">Xóa</button>
+                <button class="admin-btn btn-sm btn-delete" onclick="confirmDeleteCinema(${c.id}, '${escapeJsArg(c.name)}')">Xóa</button>
             </td>
         </tr>
     `).join("");
@@ -859,7 +858,7 @@ function populateCinemaDropdowns() {
     const showtimeCinemaSelect = document.getElementById("showtime-form-cinema");
     const showtimeFilterCinema = document.getElementById("showtime-cinema-filter");
 
-    const options = allCinemas.map(c => `<option value="${c.id}">${c.name} (${c.system_name || c.systemName || "Rạp"})</option>`).join("");
+    const options = allCinemas.map(c => `<option value="${c.id}">${escapeHtml(c.name)} (${escapeHtml(c.system_name || c.systemName || "Rạp")})</option>`).join("");
 
     if (showtimeCinemaSelect) showtimeCinemaSelect.innerHTML = `<option value="">-- Chọn rạp --</option>` + options;
     if (showtimeFilterCinema) showtimeFilterCinema.innerHTML = `<option value="">Tất cả rạp</option>` + options;
@@ -952,9 +951,9 @@ function renderLinksTable() {
     tbody.innerHTML = filtered.map(l => `
         <tr>
             <td>#${l.id}</td>
-            <td style="font-weight:600; color:var(--text-primary);">${l.movie_title || l.movieTitle || "Phim #" + (l.movie_id || l.movieId)}</td>
-            <td><span class="badge-tag" style="background:#27ae60;">${l.system_name || l.systemName || "Hệ thống"}</span></td>
-            <td><a href="${l.detail_link || l.detailLink}" target="_blank" style="color:var(--gold); text-decoration:underline; font-size:13px; word-break:break-all;">${l.detail_link || l.detailLink}</a></td>
+            <td style="font-weight:600; color:var(--text-primary);">${escapeHtml(l.movie_title || l.movieTitle || "Phim #" + (l.movie_id || l.movieId))}</td>
+            <td><span class="badge-tag" style="background:#27ae60;">${escapeHtml(l.system_name || l.systemName || "Hệ thống")}</span></td>
+            <td><a href="${escapeHtml(safeUrl(l.detail_link || l.detailLink, "#"))}" target="_blank" rel="noopener noreferrer" style="color:var(--gold); text-decoration:underline; font-size:13px; word-break:break-all;">${escapeHtml(l.detail_link || l.detailLink)}</a></td>
             <td style="text-align: right;">
                 <button class="admin-btn btn-sm btn-edit" onclick="openEditLinkModal(${l.id})">Sửa</button>
                 <button class="admin-btn btn-sm btn-delete" onclick="confirmDeleteLink(${l.id})">Xóa</button>
@@ -1061,11 +1060,11 @@ function renderShowtimesTable() {
         return `
             <tr>
                 <td>#${s.id}</td>
-                <td style="font-weight:600; color:var(--text-primary);">${s.movie_title || s.movieTitle || "Phim #" + (s.movie_id || s.movieId)}</td>
-                <td>${s.cinema_name || s.cinemaName || "Rạp #" + (s.cinema_id || s.cinemaId)}</td>
+                <td style="font-weight:600; color:var(--text-primary);">${escapeHtml(s.movie_title || s.movieTitle || "Phim #" + (s.movie_id || s.movieId))}</td>
+                <td>${escapeHtml(s.cinema_name || s.cinemaName || "Rạp #" + (s.cinema_id || s.cinemaId))}</td>
                 <td><span style="color:#3498db; font-weight:600;">📅 ${date}</span></td>
                 <td><span style="color:var(--gold); font-weight:700;">⏰ ${time}</span></td>
-                <td><span class="badge-tag" style="background:#8e44ad;">${version}</span></td>
+                <td><span class="badge-tag" style="background:#8e44ad;">${escapeHtml(version)}</span></td>
                 <td style="text-align: right;">
                     <button class="admin-btn btn-sm btn-edit" onclick="openEditShowtimeModal(${s.id})">Sửa</button>
                     <button class="admin-btn btn-sm btn-delete" onclick="confirmDeleteShowtime(${s.id})">Xóa</button>
@@ -1198,7 +1197,7 @@ function renderUsersTable() {
 
         const avatar = (u.avatarUrl && u.avatarUrl.trim() !== "")
             ? u.avatarUrl.trim()
-            : (u.avatar_url && u.avatar_url.trim() !== "" ? u.avatar_url.trim() : "/media/logo.png");
+            : (u.avatar_url && u.avatar_url.trim() !== "" ? u.avatar_url.trim() : DEFAULT_AVATAR);
         const createdDate = u.createdAt || u.created_at || "—";
         const formattedDate = createdDate !== "—" ? createdDate.substring(0, 10) : "—";
 
@@ -1218,7 +1217,7 @@ function renderUsersTable() {
                 if (!isMe && isTargetUser) {
                     // STAFF có quyền khóa tài khoản USER thường
                     actionButtons += `
-                        <button class="admin-btn btn-sm" style="background:${u.enabled ? '#e67e22' : '#27ae60'}; color:#fff;" onclick="toggleUserStatus(${u.id}, '${escapeHtml(u.username)}', ${Boolean(u.enabled)})">
+                        <button class="admin-btn btn-sm" style="background:${u.enabled ? '#e67e22' : '#27ae60'}; color:#fff;" onclick="toggleUserStatus(${u.id}, '${escapeJsArg(u.username)}', ${Boolean(u.enabled)})">
                             ${u.enabled ? 'Khóa' : 'Kích hoạt'}
                         </button>
                     `;
@@ -1229,10 +1228,10 @@ function renderUsersTable() {
             actionButtons = `<button class="admin-btn btn-sm btn-edit" onclick="openEditUserModal(${u.id})">Sửa</button>`;
             if (!isMe) {
                 actionButtons += `
-                    <button class="admin-btn btn-sm" style="background:${u.enabled ? '#e67e22' : '#27ae60'}; color:#fff;" onclick="toggleUserStatus(${u.id}, '${escapeHtml(u.username)}', ${Boolean(u.enabled)})">
+                    <button class="admin-btn btn-sm" style="background:${u.enabled ? '#e67e22' : '#27ae60'}; color:#fff;" onclick="toggleUserStatus(${u.id}, '${escapeJsArg(u.username)}', ${Boolean(u.enabled)})">
                         ${u.enabled ? 'Khóa' : 'Kích hoạt'}
                     </button>
-                    <button class="admin-btn btn-sm btn-delete" onclick="confirmDeleteUser(${u.id}, '${escapeHtml(u.username)}')">Xóa</button>
+                    <button class="admin-btn btn-sm btn-delete" onclick="confirmDeleteUser(${u.id}, '${escapeJsArg(u.username)}')">Xóa</button>
                 `;
             }
         }
@@ -1240,13 +1239,13 @@ function renderUsersTable() {
         return `
             <tr>
                 <td>#${u.id}</td>
-                <td><img src="${avatar}" alt="avatar" style="width:36px; height:36px; border-radius:50%; object-fit:cover; border:1px solid var(--border-color); background: var(--bg-card);" onerror="this.src='/media/logo.png'"></td>
+                <td><img src="${escapeHtml(safeUrl(avatar, DEFAULT_AVATAR))}" alt="avatar" style="width:36px; height:36px; border-radius:50%; object-fit:cover; border:1px solid var(--border-color); background: var(--bg-card);" onerror="this.src='/media/logo.png'"></td>
                 <td style="font-weight:600; color:var(--text-primary);">
-                    ${u.username}
+                    ${escapeHtml(u.username)}
                     ${isMe ? `<span style="font-size:11px; background:#2980b9; color:#fff; padding:1px 6px; border-radius:4px; margin-left:6px;">Bạn</span>` : ""}
                 </td>
-                <td style="color:var(--text-secondary);">${u.email}</td>
-                <td><span class="badge-tag" style="${roleColor} font-weight:bold;">${u.role}</span></td>
+                <td style="color:var(--text-secondary);">${escapeHtml(u.email)}</td>
+                <td><span class="badge-tag" style="${roleColor} font-weight:bold;">${escapeHtml(u.role)}</span></td>
                 <td>${statusBadge}</td>
                 <td><span style="color:var(--text-muted); font-size:13px;">${formattedDate}</span></td>
                 <td style="text-align: right; white-space: nowrap;">
@@ -1326,7 +1325,9 @@ function openEditUserModal(id) {
     }
 
     document.getElementById("user-enabled").value = String(Boolean(u.enabled));
-    document.getElementById("user-avatar").value = u.avatarUrl || u.avatar_url || "";
+    // Avatar mặc định (logo web) hoặc chưa đặt -> để trống ô nhập
+    const currentAvatar = String(u.avatarUrl || u.avatar_url || "").trim();
+    document.getElementById("user-avatar").value = currentAvatar === DEFAULT_AVATAR ? "" : currentAvatar;
     openModal("user-modal");
 }
 
@@ -1339,7 +1340,8 @@ async function saveUser(e) {
     let role = roleSelect.value;
     const enabled = document.getElementById("user-enabled").value === "true";
     const password = document.getElementById("user-password").value;
-    const avatarUrl = document.getElementById("user-avatar").value.trim() || null;
+    // Để trống -> dùng logo mặc định của web. Server dùng SNAKE_CASE nên gửi key avatar_url
+    const avatar_url = document.getElementById("user-avatar").value.trim() || DEFAULT_AVATAR;
 
     // Kiểm tra phân quyền client-side
     if (!isCurrentAdmin) {
@@ -1371,14 +1373,14 @@ async function saveUser(e) {
         // Cập nhật người dùng
         method = "PUT";
         url = `/users/${id}`;
-        payload = { email, role, enabled, avatarUrl };
+        payload = { email, role, enabled, avatar_url };
         if (password) payload.password = password;
     } else {
         // Thêm người dùng mới
         method = "POST";
         url = "/users";
         const username = document.getElementById("user-username").value.trim();
-        payload = { username, email, password, role, enabled, avatarUrl };
+        payload = { username, email, password, role, enabled, avatar_url };
     }
 
     try {
@@ -1473,8 +1475,4 @@ function confirmDeleteUser(id, username) {
 }
 
 // Utility: Escape HTML
-function escapeHtml(text) {
-    if (!text) return "";
-    return text.toString().replace(/'/g, "\\'").replace(/"/g, "&quot;");
-}
 

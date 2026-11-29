@@ -197,6 +197,26 @@
     box-shadow: 0 4px 14px var(--accent-glow);
 }
 
+.tab-count-badge {
+    min-width: 22px;
+    height: 22px;
+    padding: 0 7px;
+    border-radius: var(--radius-full);
+    background: var(--accent-glow);
+    color: var(--accent-color);
+    font-size: 12px;
+    font-weight: 800;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    line-height: 1;
+}
+
+.profile-tab-btn.active .tab-count-badge {
+    background: rgba(255, 255, 255, 0.25);
+    color: #fff;
+}
+
 /* 3. Tab Contents */
 .profile-tab-content {
     display: none;
@@ -313,58 +333,107 @@
     color: #ff6b6b;
 }
 
-/* 5. Rating History List */
+/* 5. Rating History */
+.ratings-summary {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 14px;
+    margin-bottom: 20px;
+}
+
+.ratings-summary-item {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 16px 20px;
+    background-color: var(--bg-card);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-md);
+    box-shadow: var(--shadow-card);
+}
+
+.ratings-summary-value {
+    font-size: 24px;
+    font-weight: 800;
+    color: var(--accent-color);
+    font-variant-numeric: tabular-nums;
+    line-height: 1.2;
+}
+
+.ratings-summary-value small {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text-muted);
+    margin-left: 2px;
+}
+
+.ratings-summary-label {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+}
+
 .ratings-history-list {
     display: flex;
     flex-direction: column;
-    gap: 14px;
+    gap: 12px;
 }
 
 .rating-history-item {
     display: flex;
     align-items: center;
-    justify-content: space-between;
-    padding: 14px 18px;
+    gap: 18px;
+    padding: 14px 20px 14px 14px;
     background-color: var(--bg-card);
     border: 1px solid var(--border-subtle);
+    border-left: 3px solid transparent;
     border-radius: var(--radius-md);
     box-shadow: var(--shadow-card);
     transition: var(--transition-smooth);
-    gap: 16px;
 }
 
 .rating-history-item:hover {
     border-color: var(--border-hover);
-    transform: translateX(4px);
+    border-left-color: var(--accent-color);
+    background-color: var(--bg-card-hover, var(--bg-card));
 }
 
-.rating-movie-meta-wrap {
-    display: flex;
-    align-items: center;
-    gap: 16px;
-    flex: 1;
-    min-width: 0;
+.rating-movie-poster-link {
+    flex-shrink: 0;
+    display: block;
+    line-height: 0;
 }
 
 .rating-movie-poster {
-    width: 50px;
-    height: 72px;
+    width: 64px;
+    height: 92px;
     border-radius: var(--radius-sm);
     object-fit: cover;
-    box-shadow: 0 4px 10px rgba(0, 0, 0, 0.4);
-    flex-shrink: 0;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+    transition: var(--transition-smooth);
+}
+
+.rating-history-item:hover .rating-movie-poster {
+    transform: scale(1.04);
+}
+
+.rating-movie-info {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
 }
 
 .rating-movie-info h4 {
-    font-size: 15px;
+    font-size: 16px;
     font-weight: 700;
     color: var(--text-main);
-    margin-bottom: 4px;
-    display: -webkit-box;
-    -webkit-line-clamp: 1;
-    line-clamp: 1;
-    -webkit-box-orient: vertical;
+    white-space: nowrap;
     overflow: hidden;
+    text-overflow: ellipsis;
 }
 
 .rating-movie-info h4 a {
@@ -376,42 +445,95 @@
     color: var(--accent-color);
 }
 
-.rating-given-score {
-    font-size: 13.5px;
-    font-weight: 700;
-    color: var(--star-gold);
-    display: inline-flex;
+.rating-meta-row {
+    display: flex;
     align-items: center;
-    gap: 4px;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+.rating-stars {
+    position: relative;
+    display: inline-block;
+    font-size: 15px;
+    letter-spacing: 2px;
+    line-height: 1;
+    color: var(--border-subtle);
+    -webkit-text-stroke: 0.5px var(--text-muted);
+}
+
+.rating-stars-fill {
+    position: absolute;
+    inset: 0 auto 0 0;
+    overflow: hidden;
+    white-space: nowrap;
+    color: var(--star-gold);
+    -webkit-text-stroke: 0;
+}
+
+.rating-given-score {
+    padding: 2px 9px;
+    border-radius: var(--radius-full);
+    background: rgba(245, 166, 35, 0.14);
+    color: var(--star-gold);
+    font-size: 13px;
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+}
+
+.rating-given-score small {
+    font-size: 11px;
+    font-weight: 600;
+    opacity: 0.75;
 }
 
 .rating-date {
     font-size: 12px;
     color: var(--text-muted);
-    margin-left: 10px;
 }
 
 .rating-actions {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: 8px;
     flex-shrink: 0;
+}
+
+.btn-view-movie,
+.btn-remove-rating {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 14px;
+    border-radius: var(--radius-full);
+    font-size: 12.5px;
+    font-weight: 700;
+    text-decoration: none;
+    cursor: pointer;
+    transition: var(--transition-smooth);
+    white-space: nowrap;
+}
+
+.btn-view-movie {
+    background: var(--accent-gradient);
+    color: #fff;
+    border: none;
+    box-shadow: 0 3px 10px var(--accent-glow);
+}
+
+.btn-view-movie:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 5px 16px var(--accent-glow);
 }
 
 .btn-remove-rating {
     background: transparent;
     border: 1px solid var(--border-subtle);
     color: var(--text-muted);
-    padding: 6px 12px;
-    border-radius: var(--radius-sm);
-    font-size: 12px;
-    font-weight: 600;
-    cursor: pointer;
-    transition: var(--transition-smooth);
 }
 
 .btn-remove-rating:hover {
-    background: rgba(231, 76, 60, 0.15);
+    background: rgba(231, 76, 60, 0.12);
     border-color: #e74c3c;
     color: #e74c3c;
 }
@@ -501,6 +623,33 @@
         overflow-x: auto;
         white-space: nowrap;
         padding-bottom: 8px;
+    }
+
+    .ratings-summary {
+        grid-template-columns: 1fr 1fr 1fr;
+        gap: 8px;
+    }
+
+    .ratings-summary-item {
+        padding: 12px;
+    }
+
+    .ratings-summary-value {
+        font-size: 18px;
+    }
+
+    .ratings-summary-label {
+        font-size: 10.5px;
+    }
+
+    .rating-history-item {
+        flex-wrap: wrap;
+        align-items: flex-start;
+    }
+
+    .rating-actions {
+        width: 100%;
+        justify-content: flex-end;
     }
 }
 

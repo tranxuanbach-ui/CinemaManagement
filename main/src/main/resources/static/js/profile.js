@@ -5,6 +5,26 @@
 let currentUserProfile = null;
 let userRatingsData = [];
 
+// Server dùng SNAKE_CASE (created_at, avatar_url...) nên đọc cả 2 kiểu tên trường
+function pickField(obj, camel, snake) {
+    if (!obj) return undefined;
+    return obj[camel] !== undefined && obj[camel] !== null ? obj[camel] : obj[snake];
+}
+
+// Chuyển LocalDateTime (chuỗi ISO hoặc mảng [y, m, d, ...]) thành dd/MM/yyyy
+function formatProfileDate(value) {
+    if (!value) return "";
+    let d;
+    if (Array.isArray(value)) {
+        d = new Date(value[0], (value[1] || 1) - 1, value[2] || 1);
+    } else {
+        d = new Date(String(value).replace(" ", "T").slice(0, 19));
+    }
+    if (isNaN(d.getTime())) return "";
+    return `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}/${d.getFullYear()}`;
+}
+
+
 document.addEventListener("DOMContentLoaded", async () => {
     await loadUserProfile();
     setupProfileForms();
@@ -76,12 +96,7 @@ function renderUserInfo(user) {
     // Ngày tham gia
     const joinDateEl = document.getElementById("profile-joined-date");
     if (joinDateEl) {
-        if (user.createdAt) {
-            const d = new Date(user.createdAt);
-            joinDateEl.textContent = `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}/${d.getFullYear()}`;
-        } else {
-            joinDateEl.textContent = "Thành viên thân thiết";
-        }
+        joinDateEl.textContent = formatProfileDate(pickField(user, "createdAt", "created_at")) || "Chưa rõ";
     }
 
     // Role badge
@@ -97,7 +112,8 @@ function renderUserInfo(user) {
 
     // Avatar: Mặc định là logo web (/media/logo.png) nếu chưa có hoặc mới tạo
     const avatarImg = document.getElementById("profile-avatar-img");
-    const avatar = (user.avatarUrl && user.avatarUrl.trim() !== "") ? user.avatarUrl.trim() : "/media/logo.png";
+    const rawAvatar = (pickField(user, "avatarUrl", "avatar_url") || "").trim();
+    const avatar = rawAvatar !== "" ? rawAvatar : "/media/logo.png";
     if (avatarImg) {
         avatarImg.src = avatar;
         avatarImg.onerror = () => {
@@ -112,7 +128,7 @@ function renderUserInfo(user) {
     if (inputUser) inputUser.value = user.username;
     if (inputEmail) inputEmail.value = user.email || "";
     if (inputAvatar) {
-        inputAvatar.value = (user.avatarUrl && user.avatarUrl.trim() !== "/media/logo.png") ? user.avatarUrl.trim() : "";
+        inputAvatar.value = rawAvatar !== "/media/logo.png" ? rawAvatar : "";
     }
 }
 
@@ -128,10 +144,39 @@ async function loadUserRatings() {
         document.getElementById("profile-stat-ratings").textContent = count;
         document.getElementById("tab-ratings-count").textContent = count;
 
+        renderRatingsSummary(userRatingsData);
         renderRatingsList(userRatingsData);
     } catch (err) {
         console.error("Lỗi loadUserRatings:", err);
     }
+}
+
+function renderRatingsSummary(items) {
+    const box = document.getElementById("profile-ratings-summary");
+    if (!box) return;
+    if (!items || items.length === 0) {
+        box.style.display = "none";
+        return;
+    }
+    const scores = items.map(i => Number(i.rating)).filter(n => !isNaN(n));
+    const avg = scores.length ? scores.reduce((a, b) => a + b, 0) / scores.length : 0;
+    const max = scores.length ? Math.max(...scores) : 0;
+
+    box.style.display = "grid";
+    box.innerHTML = `
+        <div class="ratings-summary-item">
+            <span class="ratings-summary-value">${items.length}</span>
+            <span class="ratings-summary-label">Phim đã đánh giá</span>
+        </div>
+        <div class="ratings-summary-item">
+            <span class="ratings-summary-value">${avg.toFixed(1)}<small>/10</small></span>
+            <span class="ratings-summary-label">Điểm trung bình</span>
+        </div>
+        <div class="ratings-summary-item">
+            <span class="ratings-summary-value">${max.toFixed(1)}<small>/10</small></span>
+            <span class="ratings-summary-label">Điểm cao nhất</span>
+        </div>
+    `;
 }
 
 function renderRatingsList(items) {
@@ -148,35 +193,38 @@ function renderRatingsList(items) {
     empty.style.display = "none";
 
     list.innerHTML = items.map(item => {
-        const rId = item.id;
-        const mId = item.movieId || item.movie_id;
-        const title = item.movieTitle || item.movie_title || "Phim";
-        const poster = item.moviePosterUrl || item.movie_poster_url || "/media/logo.png";
-        const score = typeof item.rating === "number" ? item.rating.toFixed(1) : item.rating;
-
-        let dateStr = "";
-        if (item.updatedAt || item.createdAt) {
-            const d = new Date(item.updatedAt || item.createdAt);
-            dateStr = `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}/${d.getFullYear()}`;
-        }
+        const rId = Number(item.id);
+        const mId = encodeURIComponent(pickField(item, "movieId", "movie_id") ?? "");
+        const title = escapeHtml(pickField(item, "movieTitle", "movie_title") || "Phim");
+        const poster = escapeHtml(safeUrl(pickField(item, "moviePosterUrl", "movie_poster_url"), "/media/logo.png"));
+        const scoreNum = Number(item.rating);
+        const score = isNaN(scoreNum) ? "?" : scoreNum.toFixed(1);
+        const pct = isNaN(scoreNum) ? 0 : Math.max(0, Math.min(100, scoreNum * 10));
+        const dateStr = formatProfileDate(
+            pickField(item, "updatedAt", "updated_at") || pickField(item, "createdAt", "created_at")
+        );
+        const detailUrl = `/series_detail.html?id=${mId}`;
 
         return `
-            <div class="rating-history-item">
-                <div class="rating-movie-meta-wrap">
-                    <img src="${poster}" alt="${title}" class="rating-movie-poster" />
-                    <div class="rating-movie-info">
-                        <h4><a href="/series_detail.html?id=${mId}">${title}</a></h4>
-                        <div style="display: flex; align-items: center; margin-top: 4px;">
-                            <span class="rating-given-score">★ ${score} / 10</span>
-                            ${dateStr ? `<span class="rating-date">🕒 ${dateStr}</span>` : ""}
-                        </div>
+            <article class="rating-history-item">
+                <a href="${detailUrl}" class="rating-movie-poster-link">
+                    <img src="${poster}" alt="${title}" class="rating-movie-poster" loading="lazy" onerror="this.src='/media/logo.png'" />
+                </a>
+                <div class="rating-movie-info">
+                    <h4><a href="${detailUrl}" title="${title}">${title}</a></h4>
+                    <div class="rating-meta-row">
+                        <span class="rating-stars" aria-hidden="true">
+                            <span class="rating-stars-fill" style="width: ${pct}%">★★★★★</span>★★★★★
+                        </span>
+                        <span class="rating-given-score">${score}<small>/10</small></span>
                     </div>
+                    ${dateStr ? `<span class="rating-date">🕒 Đánh giá ngày ${dateStr}</span>` : ""}
                 </div>
                 <div class="rating-actions">
-                    <a href="/series_detail.html?id=${mId}" class="filter-button" style="padding: 6px 14px; font-size: 12px; text-decoration: none;">Xem phim</a>
-                    <button type="button" class="btn-remove-rating" onclick="removeRatingItem(${rId})">Xóa đánh giá</button>
+                    <a href="${detailUrl}" class="btn-view-movie">▶ Xem phim</a>
+                    <button type="button" class="btn-remove-rating" onclick="removeRatingItem(${rId})" title="Xóa đánh giá">🗑 Xóa</button>
                 </div>
-            </div>
+            </article>
         `;
     }).join("");
 }
@@ -214,7 +262,7 @@ function setupProfileForms() {
                 const res = await apiFetch("/user/profile", {
                     method: "PUT",
                     headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({ email, avatarUrl })
+                    body: JSON.stringify({ email, avatar_url: avatarUrl })
                 });
 
                 const data = await res.json();
@@ -266,7 +314,7 @@ function setupProfileForms() {
                 const res = await apiFetch("/user/profile/change-password", {
                     method: "PUT",
                     headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({ oldPassword, newPassword, confirmPassword })
+                    body: JSON.stringify({ old_password: oldPassword, new_password: newPassword, confirm_password: confirmPassword })
                 });
 
                 const data = await res.json();

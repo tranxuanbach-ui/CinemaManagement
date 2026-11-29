@@ -31,4 +31,10 @@ public interface ShowtimeRepository extends JpaRepository<Showtime, Long> {
     @Modifying
     @Query("DELETE FROM Showtime s WHERE s.movie.id = :movieId")
     void deleteByMovieId(@Param("movieId") Long movieId);
+
+    @Modifying
+    @Query("DELETE FROM Showtime s WHERE s.showDate < :date")
+    int deleteByShowDateBefore(@Param("date") LocalDate date);
+
+    boolean existsByMovieId(Long movieId);
 }

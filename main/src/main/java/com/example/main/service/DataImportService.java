@@ -29,6 +29,7 @@ import java.io.FileInputStream;
 import java.io.InputStream;
 import java.time.LocalDate;
 import java.time.LocalTime;
+import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
 
@@ -48,6 +49,7 @@ public class DataImportService {
 
     private static final DateTimeFormatter DATE_FORMATTER = DateTimeFormatter.ofPattern("dd-MM-yyyy");
     private static final DateTimeFormatter TIME_FORMATTER = DateTimeFormatter.ofPattern("H:mm");
+    private static final ZoneId APP_ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
 
     @Transactional
     public DataImportResponse importDataFromJson() {
@@ -61,6 +63,12 @@ public class DataImportService {
         int totalJsonMovies = rootNode.size();
         log.info("Đã nạp thành công {} phim từ JSON", totalJsonMovies);
 
+        LocalDate today = LocalDate.now(APP_ZONE);
+
+        // 1. Xóa toàn bộ lịch chiếu đã qua ngày (trước hôm nay) của mọi phim
+        int pastShowtimesDeleted = showtimeRepository.deleteByShowDateBefore(today);
+        log.info("Đã xóa {} suất chiếu cũ (trước ngày {})", pastShowtimesDeleted, today);
+
         Map<String, Genre> genreCache = new HashMap<>();
         genreRepository.findAll().forEach(g -> genreCache.put(g.getName().trim().toLowerCase(), g));
 
@@ -73,46 +81,29 @@ public class DataImportService {
             cinemaCache.put(sysId + "_" + c.getName().trim().toLowerCase(), c);
         });
 
-        Set<String> jsonNormalizedTitles = new HashSet<>();
-        for (JsonNode mNode : rootNode) {
-            String title = mNode.path("title").asText("").trim();
-            if (!title.isEmpty()) {
-                jsonNormalizedTitles.add(normalize(title));
-            }
-        }
-
-        List<Movie> allDbMovies = movieRepository.findAll();
-        List<String> deletedMovieTitles = new ArrayList<>();
-
-        for (Movie m : allDbMovies) {
-            if (!jsonNormalizedTitles.contains(normalize(m.getTitle()))) {
-                Long movieId = m.getId();
-                deletedMovieTitles.add(m.getTitle() + " (#" + movieId + ")");
-
-                userWishListRepository.deleteByMovieId(movieId);
-
-                userRatingRepository.deleteByMovieId(movieId);
-
-                showtimeRepository.deleteByMovieId(movieId);
-
-                movieSystemLinkRepository.deleteByMovieId(movieId);
-
-                if (m.getGenres() != null) {
-                    m.getGenres().clear();
-                }
-
-                movieRepository.delete(m);
-                log.info("-> Đã xóa phim '{}' (#{}) và tự động xóa khỏi danh sách theo dõi của user", m.getTitle(), movieId);
-            }
-        }
-
         List<String> updatedMovieTitles = new ArrayList<>();
         List<String> createdMovieTitles = new ArrayList<>();
+        List<String> deletedMovieTitles = new ArrayList<>();
         int totalShowtimesImported = 0;
 
+        // 2. Cập nhật / thêm mới phim từ JSON (chỉ lấy các suất chiếu từ hôm nay trở đi)
         for (JsonNode mNode : rootNode) {
             String title = mNode.path("title").asText("").trim();
             if (title.isEmpty()) continue;
+
+            List<ParsedShowtime> upcomingShowtimes = parseUpcomingShowtimes(mNode, today);
+            Optional<Movie> existingOpt = movieRepository.findByTitleIgnoreCase(title);
+            boolean isExisting = existingOpt.isPresent();
+
+            if (upcomingShowtimes.isEmpty()) {
+                // Phim không còn lịch chiếu: phim mới thì bỏ qua, phim cũ sẽ bị xóa ở bước 3
+                if (isExisting) {
+                    showtimeRepository.deleteByMovieId(existingOpt.get().getId());
+                } else {
+                    log.info("-> Bỏ qua phim mới '{}' vì không còn lịch chiếu từ hôm nay", title);
+                }
+                continue;
+            }
 
             String releaseDateStr = mNode.path("release_date").asText("").trim();
             LocalDate releaseDate = null;
@@ -141,10 +132,7 @@ public class DataImportService {
                 }
             }
 
-            Optional<Movie> existingOpt = movieRepository.findByTitleIgnoreCase(title);
             Movie currentMovie;
-            boolean isExisting = existingOpt.isPresent();
-
             if (isExisting) {
                 currentMovie = existingOpt.get();
                 updatedMovieTitles.add(title);
@@ -197,76 +185,39 @@ public class DataImportService {
                 }
             }
 
+            // Thay lịch chiếu của phim bằng lịch chiếu mới nhất (từ hôm nay) trong JSON
             showtimeRepository.deleteByMovieId(currentMovie.getId());
 
             List<Showtime> showtimesToSave = new ArrayList<>();
-            JsonNode showtimesArray = mNode.path("showtimes");
-            if (showtimesArray.isArray()) {
-                for (JsonNode stNode : showtimesArray) {
-                    String sysName = stNode.path("system").asText("").trim();
-                    if (sysName.isEmpty()) continue;
-                    CinemaSystem sys = getOrCreateSystem(sysName, systemCache);
+            for (ParsedShowtime ps : upcomingShowtimes) {
+                CinemaSystem sys = getOrCreateSystem(ps.systemName(), systemCache);
+                Cinema cin = getOrCreateCinema(ps.cinemaName(), sys, cinemaCache);
 
-                    JsonNode cinemaShowtimesArray = stNode.path("system_showtimes");
-                    if (cinemaShowtimesArray.isArray()) {
-                        for (JsonNode cNode : cinemaShowtimesArray) {
-                            String cinemaName = cNode.path("cinema_name").asText("").trim();
-                            if (cinemaName.isEmpty()) continue;
-                            Cinema cin = getOrCreateCinema(cinemaName, sys, cinemaCache);
-
-                            JsonNode scheduleArray = cNode.path("schedule");
-                            if (scheduleArray.isArray()) {
-                                for (JsonNode schNode : scheduleArray) {
-                                    String dateStr = schNode.path("date").asText("").trim();
-                                    LocalDate showDate;
-                                    try {
-                                        showDate = LocalDate.parse(dateStr, DATE_FORMATTER);
-                                    } catch (Exception e) {
-                                        continue;
-                                    }
-
-                                    JsonNode versionsArray = schNode.path("versions");
-                                    if (versionsArray.isArray()) {
-                                        for (JsonNode vNode : versionsArray) {
-                                            String version = vNode.path("version").asText("2D").trim();
-                                            JsonNode timesArray = vNode.path("times");
-                                            if (timesArray.isArray()) {
-                                                for (JsonNode tNode : timesArray) {
-                                                    String timeStr = tNode.asText("").trim();
-                                                    LocalTime showTime;
-                                                    try {
-                                                        showTime = LocalTime.parse(timeStr, TIME_FORMATTER);
-                                                    } catch (Exception e) {
-                                                        continue;
-                                                    }
-
-                                                    Showtime st = new Showtime();
-                                                    st.setMovie(currentMovie);
-                                                    st.setCinema(cin);
-                                                    st.setShowDate(showDate);
-                                                    st.setShowTime(showTime);
-                                                    st.setMovieVersion(version);
-                                                    showtimesToSave.add(st);
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
+                Showtime st = new Showtime();
+                st.setMovie(currentMovie);
+                st.setCinema(cin);
+                st.setShowDate(ps.date());
+                st.setShowTime(ps.time());
+                st.setMovieVersion(ps.version());
+                showtimesToSave.add(st);
             }
 
-            if (!showtimesToSave.isEmpty()) {
-                showtimeRepository.saveAll(showtimesToSave);
-                totalShowtimesImported += showtimesToSave.size();
+            showtimeRepository.saveAll(showtimesToSave);
+            totalShowtimesImported += showtimesToSave.size();
+        }
+        showtimeRepository.flush();
+
+        // 3. Xóa các phim không còn lịch chiếu nào từ hôm nay trở đi
+        for (Movie m : movieRepository.findAll()) {
+            if (!showtimeRepository.existsByMovieId(m.getId())) {
+                deletedMovieTitles.add(m.getTitle() + " (#" + m.getId() + ")");
+                deleteMovieCompletely(m);
             }
         }
 
         String summary = String.format(
-                "Đồng bộ hoàn tất: Tổng %d phim từ JSON, %d phim cập nhật lịch chiếu, %d phim mới, %d phim đã xóa (tự động xóa theo dõi của user), %d suất chiếu đã lưu.",
-                totalJsonMovies, updatedMovieTitles.size(), createdMovieTitles.size(), deletedMovieTitles.size(), totalShowtimesImported
+                "Đồng bộ hoàn tất: Tổng %d phim từ JSON, %d phim cập nhật lịch chiếu, %d phim mới, %d phim hết lịch chiếu đã xóa, %d suất chiếu cũ đã xóa, %d suất chiếu đã lưu.",
+                totalJsonMovies, updatedMovieTitles.size(), createdMovieTitles.size(), deletedMovieTitles.size(), pastShowtimesDeleted, totalShowtimesImported
         );
         log.info(summary);
 
@@ -278,10 +229,66 @@ public class DataImportService {
                 .deletedMovies(deletedMovieTitles.size())
                 .userWishlistsRemoved(deletedMovieTitles.size())
                 .totalShowtimesImported(totalShowtimesImported)
+                .pastShowtimesDeleted(pastShowtimesDeleted)
                 .deletedMovieTitles(deletedMovieTitles)
                 .updatedMovieTitles(updatedMovieTitles)
                 .createdMovieTitles(createdMovieTitles)
                 .build();
+    }
+
+    private record ParsedShowtime(String systemName, String cinemaName, LocalDate date, LocalTime time, String version) {}
+
+    /** Đọc lịch chiếu của một phim trong JSON, chỉ giữ các suất có ngày chiếu >= hôm nay. */
+    private List<ParsedShowtime> parseUpcomingShowtimes(JsonNode mNode, LocalDate today) {
+        List<ParsedShowtime> result = new ArrayList<>();
+        JsonNode showtimesArray = mNode.path("showtimes");
+        if (!showtimesArray.isArray()) return result;
+
+        for (JsonNode stNode : showtimesArray) {
+            String sysName = stNode.path("system").asText("").trim();
+            if (sysName.isEmpty()) continue;
+
+            for (JsonNode cNode : stNode.path("system_showtimes")) {
+                String cinemaName = cNode.path("cinema_name").asText("").trim();
+                if (cinemaName.isEmpty()) continue;
+
+                for (JsonNode schNode : cNode.path("schedule")) {
+                    LocalDate showDate;
+                    try {
+                        showDate = LocalDate.parse(schNode.path("date").asText("").trim(), DATE_FORMATTER);
+                    } catch (Exception e) {
+                        continue;
+                    }
+                    if (showDate.isBefore(today)) continue;
+
+                    for (JsonNode vNode : schNode.path("versions")) {
+                        String version = vNode.path("version").asText("2D").trim();
+                        for (JsonNode tNode : vNode.path("times")) {
+                            try {
+                                LocalTime showTime = LocalTime.parse(tNode.asText("").trim(), TIME_FORMATTER);
+                                result.add(new ParsedShowtime(sysName, cinemaName, showDate, showTime, version));
+                            } catch (Exception ignored) {
+                                // bỏ qua giờ chiếu không hợp lệ
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        return result;
+    }
+
+    private void deleteMovieCompletely(Movie m) {
+        Long movieId = m.getId();
+        userWishListRepository.deleteByMovieId(movieId);
+        userRatingRepository.deleteByMovieId(movieId);
+        showtimeRepository.deleteByMovieId(movieId);
+        movieSystemLinkRepository.deleteByMovieId(movieId);
+        if (m.getGenres() != null) {
+            m.getGenres().clear();
+        }
+        movieRepository.delete(m);
+        log.info("-> Đã xóa phim '{}' (#{}) vì không còn lịch chiếu (tự động xóa khỏi danh sách theo dõi của user)", m.getTitle(), movieId);
     }
 
     private JsonNode loadJsonNode() {
