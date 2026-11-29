@@ -65,7 +65,6 @@ public class DataImportService {
 
         LocalDate today = LocalDate.now(APP_ZONE);
 
-        // 1. Xóa toàn bộ lịch chiếu đã qua ngày (trước hôm nay) của mọi phim
         int pastShowtimesDeleted = showtimeRepository.deleteByShowDateBefore(today);
         log.info("Đã xóa {} suất chiếu cũ (trước ngày {})", pastShowtimesDeleted, today);
 
@@ -86,7 +85,6 @@ public class DataImportService {
         List<String> deletedMovieTitles = new ArrayList<>();
         int totalShowtimesImported = 0;
 
-        // 2. Cập nhật / thêm mới phim từ JSON (chỉ lấy các suất chiếu từ hôm nay trở đi)
         for (JsonNode mNode : rootNode) {
             String title = mNode.path("title").asText("").trim();
             if (title.isEmpty()) continue;
@@ -96,7 +94,6 @@ public class DataImportService {
             boolean isExisting = existingOpt.isPresent();
 
             if (upcomingShowtimes.isEmpty()) {
-                // Phim không còn lịch chiếu: phim mới thì bỏ qua, phim cũ sẽ bị xóa ở bước 3
                 if (isExisting) {
                     showtimeRepository.deleteByMovieId(existingOpt.get().getId());
                 } else {
@@ -185,7 +182,6 @@ public class DataImportService {
                 }
             }
 
-            // Thay lịch chiếu của phim bằng lịch chiếu mới nhất (từ hôm nay) trong JSON
             showtimeRepository.deleteByMovieId(currentMovie.getId());
 
             List<Showtime> showtimesToSave = new ArrayList<>();
@@ -207,7 +203,6 @@ public class DataImportService {
         }
         showtimeRepository.flush();
 
-        // 3. Xóa các phim không còn lịch chiếu nào từ hôm nay trở đi
         for (Movie m : movieRepository.findAll()) {
             if (!showtimeRepository.existsByMovieId(m.getId())) {
                 deletedMovieTitles.add(m.getTitle() + " (#" + m.getId() + ")");
@@ -238,7 +233,6 @@ public class DataImportService {
 
     private record ParsedShowtime(String systemName, String cinemaName, LocalDate date, LocalTime time, String version) {}
 
-    /** Đọc lịch chiếu của một phim trong JSON, chỉ giữ các suất có ngày chiếu >= hôm nay. */
     private List<ParsedShowtime> parseUpcomingShowtimes(JsonNode mNode, LocalDate today) {
         List<ParsedShowtime> result = new ArrayList<>();
         JsonNode showtimesArray = mNode.path("showtimes");
@@ -268,7 +262,6 @@ public class DataImportService {
                                 LocalTime showTime = LocalTime.parse(tNode.asText("").trim(), TIME_FORMATTER);
                                 result.add(new ParsedShowtime(sysName, cinemaName, showDate, showTime, version));
                             } catch (Exception ignored) {
-                                // bỏ qua giờ chiếu không hợp lệ
                             }
                         }
                     }
