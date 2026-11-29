@@ -64,7 +64,6 @@ public class CinemaService {
                 .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy hệ thống rạp với ID: " + request.getSystemId()));
 
         String trimmedName = request.getName().trim();
-        // Nếu đổi tên hoặc đổi hệ thống rạp thì kiểm tra trùng lặp
         boolean isSameName = existingCinema.getName().equalsIgnoreCase(trimmedName);
         boolean isSameSystem = existingCinema.getSystem().getId().equals(system.getId());
 

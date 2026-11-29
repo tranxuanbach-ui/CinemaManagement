@@ -1,4 +1,3 @@
-
 package com.example.main.service;
 
 import com.example.main.dto.MovieRequest;
@@ -32,7 +31,6 @@ public class MovieService {
     private final ShowtimeRepository showtimeRepository;
     private final MovieSystemLinkRepository movieSystemLinkRepository;
 
-    // Chuyển Entity movie thành movieResponse
     private MovieResponse toResponse(Movie m) {
         List<GenreResponse> genres = m.getGenres()
                 .stream()
@@ -52,7 +50,6 @@ public class MovieService {
         );
     }
 
-    // Tìm danh sách thể loại theo ID
     private Set<Genre> getGenres(List<Long> genreIds) {
         if (genreIds == null || genreIds.isEmpty()) {
             return new HashSet<>();
@@ -73,7 +70,6 @@ public class MovieService {
         return new HashSet<>(genres);
     }
 
-    // Lấy danh sách phim
     @Transactional(readOnly = true)
     public List<MovieResponse> getAllMovies() {
         return movieRepository.findAll()
@@ -82,7 +78,6 @@ public class MovieService {
                 .toList();
     }
 
-    // Lấy phim theo ID
     @Transactional(readOnly = true)
     public MovieResponse getMovieById(Long id) {
         Movie m = movieRepository.findById(id)
@@ -91,7 +86,6 @@ public class MovieService {
         return toResponse(m);
     }
 
-    // Thêm phim
     @Transactional
     public MovieResponse createMovie(MovieRequest request) {
         if (request.getTitle() == null || request.getTitle().isBlank()) {
@@ -114,7 +108,6 @@ public class MovieService {
         return toResponse(savedMovie);
     }
 
-    // Cập nhật phim
     @Transactional
     public MovieResponse updateMovie(Long id, MovieRequest request) {
         if (request.getTitle() == null || request.getTitle().isBlank()) {
@@ -138,30 +131,23 @@ public class MovieService {
         return toResponse(updatedMovie);
     }
 
-    // Xóa phim - Tự động xóa khỏi phần theo dõi của user và các liên kết phụ thuộc
     @Transactional
     public void deleteMovie(Long id) {
         Movie m = movieRepository.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy phim với ID: " + id));
 
-        // 1. Tự động xóa phim khỏi phần theo dõi (wishlist) của tất cả người dùng
         userWishListRepository.deleteByMovieId(id);
 
-        // 2. Xóa các đánh giá của người dùng
         userRatingRepository.deleteByMovieId(id);
 
-        // 3. Xóa các suất chiếu
         showtimeRepository.deleteByMovieId(id);
 
-        // 4. Xóa các liên kết hệ thống rạp
         movieSystemLinkRepository.deleteByMovieId(id);
 
-        // 5. Xóa quan hệ thể loại
         if (m.getGenres() != null) {
             m.getGenres().clear();
         }
 
-        // 6. Xóa phim khỏi database
         movieRepository.delete(m);
     }
 }

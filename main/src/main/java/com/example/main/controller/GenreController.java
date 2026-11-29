@@ -1,4 +1,3 @@
-
 package com.example.main.controller;
 
 import com.example.main.dto.GenreRequest;
@@ -19,20 +18,17 @@ public class GenreController {
 
     private final GenreService genreService;
 
-    // 1. Lấy danh sách thể loại
     @GetMapping
     public ResponseEntity<List<GenreResponse>> getAllGenres() {
         return ResponseEntity.ok(genreService.getAllGenres());
     }
 
-    // 2. Lấy thể loại theo ID
     @GetMapping("/{id}")
     public ResponseEntity<GenreResponse> getGenreById(
             @PathVariable Long id) {
         return ResponseEntity.ok(genreService.getGenreById(id));
     }
 
-    // 3. Thêm thể loại
     @PostMapping
     @PreAuthorize("hasAnyRole('ADMIN', 'STAFF')")
     public ResponseEntity<GenreResponse> createGenre(
@@ -41,7 +37,6 @@ public class GenreController {
                 .body(genreService.createGenre(request));
     }
 
-    // 4. Cập nhật thể loại
     @PutMapping("/{id}")
     @PreAuthorize("hasAnyRole('ADMIN', 'STAFF')")
     public ResponseEntity<GenreResponse> updateGenre(
@@ -51,7 +46,6 @@ public class GenreController {
                 genreService.updateGenre(id, request));
     }
 
-    // 5. Xóa thể loại - Cả ADMIN và STAFF đều có quyền quản lý thể loại
     @DeleteMapping("/{id}")
     @PreAuthorize("hasAnyRole('ADMIN', 'STAFF')")
     public ResponseEntity<Void> deleteGenre(

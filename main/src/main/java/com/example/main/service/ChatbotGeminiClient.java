@@ -23,11 +23,6 @@ import java.time.Duration;
 import java.util.*;
 import java.util.stream.Collectors;
 
-/**
- * Tích hợp tư vấn AI bằng mô hình Google Gemini (mặc định gemini-flash-lite-latest).
- * Cung cấp ngữ cảnh danh sách phim và rạp đang chiếu để trợ lý AI tư vấn thuần đối thoại,
- * tập trung gợi ý phim và hướng dẫn đặt vé thân thiện.
- */
 @Component
 @Slf4j
 public class ChatbotGeminiClient {
@@ -60,16 +55,10 @@ public class ChatbotGeminiClient {
         );
     }
 
-    /**
-     * Constructor dùng cho unit test cô lập (không tự đọc file .env thật trên máy).
-     */
     public ChatbotGeminiClient(String configuredApiKey, String configuredModel, ObjectMapper objectMapper) {
         this(configuredApiKey, configuredModel, null, objectMapper, List.of(), false);
     }
 
-    /**
-     * Constructor dùng để kiểm thử đọc trực tiếp các đường dẫn file .env chỉ định.
-     */
     ChatbotGeminiClient(
             String configuredApiKey,
             String configuredModel,
@@ -116,7 +105,6 @@ public class ChatbotGeminiClient {
         String resolved = resolveConfigValue(configuredModel, ENV_MODEL, null);
         if (resolved != null && !resolved.isBlank()) {
             String m = resolved.trim();
-            // Chuẩn hóa nếu người dùng ghi biến thể của 3.8 flash lite
             if (m.equalsIgnoreCase("3.8 flash lite")
                     || m.equalsIgnoreCase("3.8-flash-lite")
                     || m.equalsIgnoreCase("gemini-3.8-flash-lite")
@@ -191,7 +179,6 @@ public class ChatbotGeminiClient {
             String model = resolveModel();
             HttpResponse<String> response = sendGenerateContent(apiKey, model, requestBody);
 
-            // Tự động dự phòng sang Flash Lite nếu model chỉ định bị lỗi 503 (Server Unavailable), 404 (Not Found), 429 (Rate Limit)
             if ((response.statusCode() == 503 || response.statusCode() == 404 || response.statusCode() == 429)
                     && !DEFAULT_MODEL.equals(model)) {
                 log.warn("Gemini model '{}' returned {}, retrying with fallback model '{}'",
@@ -232,12 +219,10 @@ public class ChatbotGeminiClient {
                     role = "model";
                 }
 
-                // Gemini API quy định: turn đầu tiên phải là "user"
                 if (contents.isEmpty() && !"user".equals(role)) {
                     continue;
                 }
 
-                // Không được 2 role liên tiếp giống nhau
                 if (!contents.isEmpty() && contents.get(contents.size() - 1).get("role").equals(role)) {
                     @SuppressWarnings("unchecked")
                     List<Map<String, Object>> parts = (List<Map<String, Object>>) contents.get(contents.size() - 1).get("parts");
@@ -255,7 +240,6 @@ public class ChatbotGeminiClient {
             }
         }
 
-        // Đảm bảo tin nhắn người dùng hiện tại là turn cuối cùng
         String cleanUserMsg = userMessage.trim();
         if (contents.isEmpty() || !"user".equals(contents.get(contents.size() - 1).get("role"))) {
             List<Map<String, Object>> parts = new ArrayList<>();

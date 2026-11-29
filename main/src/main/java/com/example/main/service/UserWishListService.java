@@ -49,7 +49,6 @@ public class UserWishListService {
         UserWishList item = userWishListRepository.findById(wishListId)
                 .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy mục trong danh sách yêu thích với ID: " + wishListId));
 
-        // Kiểm tra quyền: chỉ chủ sở hữu hoặc ADMIN mới được xóa
         if (!item.getUser().getId().equals(currentUser.getId()) && currentUser.getRole() != Role.ADMIN) {
             throw new AccessDeniedException("Bạn không có quyền xóa mục yêu thích này");
         }
@@ -96,4 +95,3 @@ public class UserWishListService {
         return WishListResponse.fromEntity(item);
     }
 }
-

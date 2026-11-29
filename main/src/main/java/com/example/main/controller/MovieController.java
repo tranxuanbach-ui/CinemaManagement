@@ -1,4 +1,3 @@
-
 package com.example.main.controller;
 
 import com.example.main.dto.ApiResponse;
@@ -23,7 +22,6 @@ public class MovieController {
     private final MovieService movieService;
     private final DataImportService dataImportService;
 
-    // Đồng bộ dữ liệu phim và lịch chiếu từ data_phim_java.json
     @PostMapping("/import-data")
     @PreAuthorize("hasAnyRole('ADMIN', 'STAFF')")
     public ResponseEntity<ApiResponse<DataImportResponse>> importDataFromJson() {
@@ -31,19 +29,16 @@ public class MovieController {
         return ResponseEntity.ok(ApiResponse.success(response.getMessage(), response));
     }
 
-    // Lấy danh sách phim
     @GetMapping
     public ResponseEntity<List<MovieResponse>> getAllMovies() {
         return ResponseEntity.ok(movieService.getAllMovies());
     }
 
-    // Lấy phim theo ID
     @GetMapping("/{id}")
     public ResponseEntity<MovieResponse> getMovieById(@PathVariable Long id) {
         return ResponseEntity.ok(movieService.getMovieById(id));
     }
 
-    // Thêm phim
     @PostMapping
     @PreAuthorize("hasAnyRole('ADMIN', 'STAFF')")
     public ResponseEntity<MovieResponse> createMovie(
@@ -52,7 +47,6 @@ public class MovieController {
                 .body(movieService.createMovie(request));
     }
 
-    // Cập nhật phim
     @PutMapping("/{id}")
     @PreAuthorize("hasAnyRole('ADMIN', 'STAFF')")
     public ResponseEntity<MovieResponse> updateMovie(
@@ -61,7 +55,6 @@ public class MovieController {
         return ResponseEntity.ok(movieService.updateMovie(id, request));
     }
 
-    // Xóa phim - Cả ADMIN và STAFF đều có quyền quản lý phim
     @DeleteMapping("/{id}")
     @PreAuthorize("hasAnyRole('ADMIN', 'STAFF')")
     public ResponseEntity<Void> deleteMovie(@PathVariable Long id) {

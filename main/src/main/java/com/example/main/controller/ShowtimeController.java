@@ -22,7 +22,6 @@ public class ShowtimeController {
 
     private final ShowtimeService showtimeService;
 
-    // Tra cứu lịch chiếu: GET /api/showtimes?movieId=1&cinemaId=2&showDate=2026-11-06 (khách tự do xem)
     @GetMapping
     public ResponseEntity<ApiResponse<List<ShowtimeResponse>>> getAllShowtimes(
             @RequestParam(required = false) Long movieId,
@@ -56,7 +55,6 @@ public class ShowtimeController {
         return ResponseEntity.ok(ApiResponse.success("Cập nhật suất chiếu thành công", updated));
     }
 
-    // Cả ADMIN và STAFF đều có quyền xóa lịch chiếu
     @DeleteMapping("/{id}")
     @PreAuthorize("hasAnyRole('ADMIN', 'STAFF')")
     public ResponseEntity<ApiResponse<Void>> deleteShowtime(@PathVariable Long id) {

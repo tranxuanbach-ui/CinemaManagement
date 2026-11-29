@@ -375,16 +375,16 @@ function updateOverviewStats() {
         return;
     }
     tbody.innerHTML = recents.map(m => {
-        const poster = m.poster_url || m.posterUrl || "/media/logo.png";
+        const poster = m.poster_url || "/media/logo.png";
         const genres = Array.isArray(m.genres) ? m.genres.map(g => `<span class="badge-tag">${typeof g === "string" ? g : g.name}</span>`).join("") : "";
         return `
             <tr>
                 <td><img src="${poster}" class="poster-thumb" alt="poster"></td>
                 <td style="font-weight:600; color:var(--text-primary);">${m.title}</td>
                 <td>${genres || "—"}</td>
-                <td>${m.runtime_minutes || m.runtimeMinutes || "—"} phút</td>
+                <td>${m.runtime_minutes || "—"} phút</td>
                 <td><span style="color:var(--gold); font-weight:700;">★ ${m.rating ?? "—"}</span></td>
-                <td>${m.release_date || m.releaseDate || "—"}</td>
+                <td>${m.release_date || "—"}</td>
             </tr>
         `;
     }).join("");
@@ -425,7 +425,7 @@ function renderMoviesTable() {
     }
 
     tbody.innerHTML = filtered.map(m => {
-        const poster = m.poster_url || m.posterUrl || "/media/logo.png";
+        const poster = m.poster_url || "/media/logo.png";
         const genres = Array.isArray(m.genres) ? m.genres.map(g => `<span class="badge-tag">${typeof g === "string" ? g : g.name}</span>`).join("") : "";
         return `
             <tr>
@@ -434,8 +434,8 @@ function renderMoviesTable() {
                 <td style="font-weight:600; color:var(--text-primary);">${m.title}</td>
                 <td>${genres || "—"}</td>
                 <td><span style="color:var(--gold); font-weight:700;">★ ${m.rating ?? "N/A"}</span></td>
-                <td>${m.runtime_minutes || m.runtimeMinutes || "—"}p</td>
-                <td>${m.release_date || m.releaseDate || "—"}</td>
+                <td>${m.runtime_minutes || "—"}p</td>
+                <td>${m.release_date || "—"}</td>
                 <td style="text-align: right; white-space: nowrap;">
                     <button class="admin-btn btn-sm btn-edit" onclick="openEditMovieModal(${m.id})">Sửa</button>
                     <button class="admin-btn btn-sm btn-delete" onclick="confirmDeleteMovie(${m.id}, '${escapeHtml(m.title)}')">Xóa</button>
@@ -471,10 +471,10 @@ function openEditMovieModal(id) {
     document.getElementById("movie-modal-title").textContent = `Chỉnh Sửa Phim: #${m.id}`;
     document.getElementById("movie-id").value = m.id;
     document.getElementById("movie-title").value = m.title || "";
-    document.getElementById("movie-release-date").value = m.release_date || m.releaseDate || "";
-    document.getElementById("movie-runtime").value = m.runtime_minutes || m.runtimeMinutes || "";
+    document.getElementById("movie-release-date").value = m.release_date || "";
+    document.getElementById("movie-runtime").value = m.runtime_minutes != null ? m.runtime_minutes : "";
     document.getElementById("movie-rating").value = m.rating != null ? m.rating : "";
-    document.getElementById("movie-poster").value = m.poster_url || m.posterUrl || "";
+    document.getElementById("movie-poster").value = m.poster_url || "";
     document.getElementById("movie-trailer").value = m.trailer || "";
     document.getElementById("movie-description").value = m.description || "";
 
@@ -501,15 +501,18 @@ async function saveMovie(e) {
     const id = document.getElementById("movie-id").value;
     const selectedGenreIds = Array.from(document.querySelectorAll('input[name="movie-genres"]:checked')).map(cb => parseInt(cb.value));
 
+    const ratingVal = document.getElementById("movie-rating").value;
+    const runtimeVal = document.getElementById("movie-runtime").value;
+
     const payload = {
         title: document.getElementById("movie-title").value.trim(),
-        releaseDate: document.getElementById("movie-release-date").value || null,
-        runtimeMinutes: parseInt(document.getElementById("movie-runtime").value) || null,
-        rating: parseFloat(document.getElementById("movie-rating").value) || null,
-        posterUrl: document.getElementById("movie-poster").value.trim() || null,
+        release_date: document.getElementById("movie-release-date").value || null,
+        runtime_minutes: runtimeVal !== "" ? parseInt(runtimeVal) : null,
+        rating: ratingVal !== "" ? parseFloat(ratingVal) : null,
+        poster_url: document.getElementById("movie-poster").value.trim() || null,
         trailer: document.getElementById("movie-trailer").value.trim() || null,
         description: document.getElementById("movie-description").value.trim() || null,
-        genreIds: selectedGenreIds
+        genre_ids: selectedGenreIds
     };
 
     try {

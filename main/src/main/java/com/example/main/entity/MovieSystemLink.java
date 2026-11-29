@@ -32,7 +32,6 @@ public class MovieSystemLink {
         this.detailLink = detailLink;
     }
 
-    // Getters & Setters
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
     public Movie getMovie() { return movie; }

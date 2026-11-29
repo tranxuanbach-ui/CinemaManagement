@@ -58,18 +58,15 @@ public class AuthService {
     }
 
     public UserResponse login(LoginRequest request, HttpServletRequest httpRequest, HttpServletResponse httpResponse) {
-        // Thực hiện xác thực thông qua AuthenticationManager và customUserDetailsService
         Authentication authentication = authenticationManager.authenticate(
                 new UsernamePasswordAuthenticationToken(request.getUsername().trim(), request.getPassword())
         );
 
-        // Lưu thông tin xác thực vào SecurityContext và HttpSession (JSESSIONID)
         SecurityContext securityContext = SecurityContextHolder.createEmptyContext();
         securityContext.setAuthentication(authentication);
         SecurityContextHolder.setContext(securityContext);
         securityContextRepository.saveContext(securityContext, httpRequest, httpResponse);
 
-        // Lấy thông tin user hiện tại từ database
         String principalUsername = authentication.getName();
         User currentUser = userRepository.findByUsername(principalUsername)
                 .or(() -> userRepository.findByEmail(principalUsername))
@@ -105,4 +102,3 @@ public class AuthService {
         return currentUser != null ? UserResponse.fromUser(currentUser) : null;
     }
 }
-

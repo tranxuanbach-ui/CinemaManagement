@@ -20,10 +20,6 @@ public class ChatbotController {
 
     private final ChatbotService chatbotService;
 
-    /**
-     * Endpoint hội thoại AI tư vấn phim theo địa điểm, thể loại và khung giờ chiếu.
-     * Lưu ý: WebMvcConfig tự động thêm tiền tố /api -> /api/chatbot và /api/chatbot/
-     */
     @PostMapping({"", "/"})
     public ResponseEntity<ChatbotResponse> chat(
             @RequestBody(required = false) ChatbotRequest request,
@@ -44,4 +40,3 @@ public class ChatbotController {
         return ResponseEntity.ok(Map.of("message", "Đã làm mới phiên tư vấn AI."));
     }
 }
-

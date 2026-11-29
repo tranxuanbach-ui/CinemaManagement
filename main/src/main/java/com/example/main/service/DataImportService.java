@@ -49,13 +49,6 @@ public class DataImportService {
     private static final DateTimeFormatter DATE_FORMATTER = DateTimeFormatter.ofPattern("dd-MM-yyyy");
     private static final DateTimeFormatter TIME_FORMATTER = DateTimeFormatter.ofPattern("H:mm");
 
-    /**
-     * Đồng bộ dữ liệu phim và lịch chiếu từ file data_phim_java.json.
-     * Quy tắc:
-     * 1. Phim nào KHÔNG có trong JSON -> Xóa khỏi database, tự động xóa khỏi danh sách theo dõi (wishlist) của người dùng.
-     * 2. Phim nào CÓ SẴN trong database -> Cập nhật thông tin và cập nhật toàn bộ lịch chiếu mới.
-     * 3. Phim nào MỚI trong JSON -> Thêm mới phim, thể loại, link rạp và lịch chiếu.
-     */
     @Transactional
     public DataImportResponse importDataFromJson() {
         log.info("Bắt đầu tiến trình đồng bộ dữ liệu phim từ file JSON...");
@@ -68,7 +61,6 @@ public class DataImportService {
         int totalJsonMovies = rootNode.size();
         log.info("Đã nạp thành công {} phim từ JSON", totalJsonMovies);
 
-        // 1. Tải cache bộ nhớ để giảm tải query DB
         Map<String, Genre> genreCache = new HashMap<>();
         genreRepository.findAll().forEach(g -> genreCache.put(g.getName().trim().toLowerCase(), g));
 
@@ -81,7 +73,6 @@ public class DataImportService {
             cinemaCache.put(sysId + "_" + c.getName().trim().toLowerCase(), c);
         });
 
-        // 2. Thu thập danh sách tiêu đề chuẩn hóa từ JSON
         Set<String> jsonNormalizedTitles = new HashSet<>();
         for (JsonNode mNode : rootNode) {
             String title = mNode.path("title").asText("").trim();
@@ -90,8 +81,6 @@ public class DataImportService {
             }
         }
 
-        // 3. XỬ LÝ XÓA: Phim nào không có trong JSON thì xóa khỏi DB
-        // Khi xóa: Tự động xóa phim khỏi phần theo dõi (wishlist) của tất cả user
         List<Movie> allDbMovies = movieRepository.findAll();
         List<String> deletedMovieTitles = new ArrayList<>();
 
@@ -100,30 +89,23 @@ public class DataImportService {
                 Long movieId = m.getId();
                 deletedMovieTitles.add(m.getTitle() + " (#" + movieId + ")");
 
-                // Bước 3.1: Tự động xóa phim khỏi danh sách theo dõi của người dùng
                 userWishListRepository.deleteByMovieId(movieId);
 
-                // Bước 3.2: Xóa các đánh giá của người dùng
                 userRatingRepository.deleteByMovieId(movieId);
 
-                // Bước 3.3: Xóa lịch suất chiếu
                 showtimeRepository.deleteByMovieId(movieId);
 
-                // Bước 3.4: Xóa liên kết hệ thống rạp
                 movieSystemLinkRepository.deleteByMovieId(movieId);
 
-                // Bước 3.5: Xóa quan hệ thể loại
                 if (m.getGenres() != null) {
                     m.getGenres().clear();
                 }
 
-                // Bước 3.6: Xóa phim khỏi database
                 movieRepository.delete(m);
                 log.info("-> Đã xóa phim '{}' (#{}) và tự động xóa khỏi danh sách theo dõi của user", m.getTitle(), movieId);
             }
         }
 
-        // 4. XỬ LÝ CẬP NHẬT HOẶC THÊM MỚI PHIM VÀ LỊCH CHIẾU
         List<String> updatedMovieTitles = new ArrayList<>();
         List<String> createdMovieTitles = new ArrayList<>();
         int totalShowtimesImported = 0;
@@ -148,7 +130,6 @@ public class DataImportService {
             Double rating = mNode.path("rating").isNumber() ? mNode.path("rating").asDouble() : 0.0;
             Integer runtimeMinutes = mNode.path("runtime_minutes").isInt() ? mNode.path("runtime_minutes").asInt() : 0;
 
-            // Thể loại (genres)
             Set<Genre> movieGenres = new HashSet<>();
             JsonNode genresArray = mNode.path("genres");
             if (genresArray.isArray()) {
@@ -160,7 +141,6 @@ public class DataImportService {
                 }
             }
 
-            // Kiểm tra xem phim đã có sẵn trong database hay chưa
             Optional<Movie> existingOpt = movieRepository.findByTitleIgnoreCase(title);
             Movie currentMovie;
             boolean isExisting = existingOpt.isPresent();
@@ -182,7 +162,6 @@ public class DataImportService {
             currentMovie.setRuntimeMinutes(runtimeMinutes);
             currentMovie.setGenres(movieGenres);
 
-            // Tính điểm rating trung bình cộng (gốc + user ratings)
             double sumRating = rating > 0.0 ? rating : 0.0;
             int countRating = rating > 0.0 ? 1 : 0;
             if (currentMovie.getId() != null) {
@@ -202,10 +181,8 @@ public class DataImportService {
                 currentMovie.setRating(0.0);
             }
 
-            // Lưu phim
             currentMovie = movieRepository.save(currentMovie);
 
-            // Cập nhật detail_link (movie_system_link)
             movieSystemLinkRepository.deleteByMovieId(currentMovie.getId());
             JsonNode detailLinkNode = mNode.path("detail_link");
             if (detailLinkNode.isObject()) {
@@ -220,7 +197,6 @@ public class DataImportService {
                 }
             }
 
-            // Cập nhật lịch chiếu: Xóa lịch chiếu cũ của phim và chèn toàn bộ lịch chiếu mới từ JSON
             showtimeRepository.deleteByMovieId(currentMovie.getId());
 
             List<Showtime> showtimesToSave = new ArrayList<>();
@@ -309,7 +285,6 @@ public class DataImportService {
     }
 
     private JsonNode loadJsonNode() {
-        // Kiểm tra các đường dẫn file khả dĩ (trên ổ đĩa hoặc classpath)
         String[] candidateFilePaths = {
                 "main/src/main/resources/data/data_phim_java.json",
         };
@@ -328,7 +303,6 @@ public class DataImportService {
             }
         }
 
-        // Thử tải từ Classpath resource
         String[] candidateResources = {
                 "data/dataPhimJava.json", "data/data_phim_java.json",
                 "data/data_phim_json.java"

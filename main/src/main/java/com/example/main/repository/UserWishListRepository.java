@@ -17,7 +17,6 @@ public interface UserWishListRepository extends JpaRepository<UserWishList, Long
     boolean existsByUserIdAndMovieId(Long userId, Long movieId);
     void deleteByUserIdAndMovieId(Long userId, Long movieId);
 
-    // Tự động xóa phim khỏi toàn bộ danh sách theo dõi của người dùng khi phim bị xóa
     @Modifying
     @Query("DELETE FROM UserWishList w WHERE w.movie.id = :movieId")
     void deleteByMovieId(@Param("movieId") Long movieId);

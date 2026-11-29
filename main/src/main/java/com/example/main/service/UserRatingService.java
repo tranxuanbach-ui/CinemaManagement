@@ -60,7 +60,6 @@ public class UserRatingService {
         UserRating rating = userRatingRepository.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy đánh giá với ID: " + id));
 
-        // Kiểm tra quyền: chỉ người tạo đánh giá hoặc ADMIN mới được chỉnh sửa
         if (!rating.getUser().getId().equals(currentUser.getId()) && currentUser.getRole() != Role.ADMIN) {
             throw new AccessDeniedException("Bạn không có quyền chỉnh sửa đánh giá này");
         }
@@ -80,7 +79,6 @@ public class UserRatingService {
         UserRating rating = userRatingRepository.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy đánh giá với ID: " + id));
 
-        // Kiểm tra quyền: chỉ người tạo đánh giá hoặc ADMIN mới được xóa
         if (!rating.getUser().getId().equals(currentUser.getId()) && currentUser.getRole() != Role.ADMIN) {
             throw new AccessDeniedException("Bạn không có quyền xóa đánh giá này");
         }
@@ -127,7 +125,7 @@ public class UserRatingService {
 
     @Transactional(readOnly = true)
     public RatingResponse getRatingById(Long id) {
-        securityUtils.getCurrentUser(); // Yêu cầu đăng nhập
+        securityUtils.getCurrentUser();
         return userRatingRepository.findById(id)
                 .map(RatingResponse::fromEntity)
                 .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy đánh giá với ID: " + id));
@@ -146,13 +144,11 @@ public class UserRatingService {
         double sum = 0.0;
         int count = 0;
 
-        // Nếu điểm mặc định (đánh giá gốc) khác 0 thì tính vào trung bình cộng
         if (hasValidDefault) {
             sum += defaultRating;
             count++;
         }
 
-        // Cộng tất cả các đánh giá của các user
         if (ratings != null && !ratings.isEmpty()) {
             for (UserRating ur : ratings) {
                 if (ur.getRating() != null && ur.getRating() > 0.0) {
@@ -164,14 +160,11 @@ public class UserRatingService {
 
         if (count > 0) {
             double avg = sum / count;
-            // Làm tròn 1 chữ số thập phân
             movie.setRating(Math.round(avg * 10.0) / 10.0);
         } else {
-            // Mặc định 0.0 và chưa có ai đánh giá
             movie.setRating(0.0);
         }
 
         movieRepository.save(movie);
     }
 }
-

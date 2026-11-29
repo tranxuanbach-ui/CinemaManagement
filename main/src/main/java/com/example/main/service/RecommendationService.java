@@ -30,27 +30,18 @@ public class RecommendationService {
 
     private static final int DEFAULT_TOP_LIMIT = 10;
 
-    /**
-     * Lấy danh sách phim gợi ý cho người dùng hiện tại theo phần trăm ưu tiên.
-     * Tự động áp dụng Cold Start nếu chưa đăng nhập hoặc là người dùng mới.
-     */
     @Transactional(readOnly = true)
     public List<MovieResponse> getRecommendations(Integer limit) {
         int finalLimit = (limit != null && limit > 0) ? limit : DEFAULT_TOP_LIMIT;
 
         Optional<User> currentUserOpt = securityUtils.getCurrentUserSafely();
         if (currentUserOpt.isEmpty()) {
-            // Khách chưa đăng nhập -> Áp dụng Cold Start
             return getColdStartRecommendations(finalLimit);
         }
 
         return getRecommendationsForUser(currentUserOpt.get().getId(), finalLimit);
     }
 
-    /**
-     * Xử lý Cold Start: Trả về danh sách top phim có điểm đánh giá cao nhất trong database.
-     * Phần trăm ưu tiên của phim được chuẩn hóa theo thang điểm đánh giá (0% - 100%).
-     */
     @Transactional(readOnly = true)
     public List<MovieResponse> getColdStartRecommendations(int limit) {
         List<Movie> topMovies = movieRepository.findTopRatedMovies(PageRequest.of(0, limit));
@@ -62,24 +53,17 @@ public class RecommendationService {
         }).collect(Collectors.toList());
     }
 
-    /**
-     * Tính toán mức độ ưu tiên theo PHẦN TRĂM (0.0% - 100.0%) của người dùng dựa trên Thể loại (Genre)
-     * từ dữ liệu UserWishList và UserRating.
-     */
     @Transactional(readOnly = true)
     public List<MovieResponse> getRecommendationsForUser(Long userId, int limit) {
         List<UserWishList> wishLists = userWishListRepository.findByUserId(userId);
         List<UserRating> ratings = userRatingRepository.findByUserId(userId);
 
-        // Trường hợp người dùng mới chưa từng đánh giá hoặc thêm phim yêu thích nào -> Cold Start
         if (wishLists.isEmpty() && ratings.isEmpty()) {
             return getColdStartRecommendations(limit);
         }
 
-        // 1. Thu thập điểm quan tâm thô (Raw Interest Points) cho từng thể loại
         Map<Long, Double> genreRawWeights = new HashMap<>();
 
-        // A. Tín hiệu từ Danh sách yêu thích (Wishlist): +5.0 điểm cho mỗi thể loại
         for (UserWishList wl : wishLists) {
             if (wl.getMovie() != null && wl.getMovie().getGenres() != null) {
                 for (Genre g : wl.getMovie().getGenres()) {
@@ -88,8 +72,6 @@ public class RecommendationService {
             }
         }
 
-        // B. Tín hiệu từ Đánh giá (Rating): Phim rating >= 5 đóng góp tích cực
-        // Điểm đánh giá (0 - 10 sao): 10 sao -> +6.0; 8 sao -> +4.0; 5 sao -> +1.0; < 5 sao -> 0 điểm
         for (UserRating r : ratings) {
             if (r.getMovie() != null && r.getMovie().getGenres() != null && r.getRating() != null) {
                 double positiveWeight = Math.max(0.0, r.getRating() - 4.0);
@@ -105,19 +87,16 @@ public class RecommendationService {
                 .mapToDouble(Double::doubleValue)
                 .sum();
 
-        // Nếu tổng điểm thể loại = 0 -> Fallback sang Cold Start
         if (totalGenreWeight <= 0) {
             return getColdStartRecommendations(limit);
         }
 
-        // 2. Chuẩn hóa thành PHẦN TRĂM SỞ THÍCH CHO TỪNG THỂ LOẠI (Tổng tất cả thể loại = 100%)
         Map<Long, Double> genrePercentageMap = new HashMap<>();
         for (Map.Entry<Long, Double> entry : genreRawWeights.entrySet()) {
             double percent = (entry.getValue() / totalGenreWeight) * 100.0;
             genrePercentageMap.put(entry.getKey(), percent);
         }
 
-        // 3. Danh sách các phim người dùng đã tương tác (cần loại trừ khỏi kết quả gợi ý)
         Set<Long> excludedMovieIds = new HashSet<>();
         for (UserWishList wl : wishLists) {
             if (wl.getMovie() != null) excludedMovieIds.add(wl.getMovie().getId());
@@ -126,7 +105,6 @@ public class RecommendationService {
             if (r.getMovie() != null) excludedMovieIds.add(r.getMovie().getId());
         }
 
-        // 4. Quét toàn bộ phim ứng viên để tính phần trăm ưu tiên (0% - 100%)
         List<Movie> allMovies = movieRepository.findAllWithGenres();
 
         class ScoredMovie {
@@ -142,10 +120,9 @@ public class RecommendationService {
         List<ScoredMovie> scoredMovies = new ArrayList<>();
         for (Movie m : allMovies) {
             if (excludedMovieIds.contains(m.getId())) {
-                continue; // Loại bỏ phim người dùng đã xem/đánh giá/lưu
+                continue;
             }
 
-            // a. Phần trăm độ phủ thể loại (Genre Match Percentage): tổng % các thể loại của phim mà user yêu thích
             double genreMatchPercent = 0.0;
             if (m.getGenres() != null) {
                 for (Genre g : m.getGenres()) {
@@ -157,22 +134,17 @@ public class RecommendationService {
             }
             genreMatchPercent = Math.min(100.0, genreMatchPercent);
 
-            // b. Phần trăm chất lượng phim (Rating Percentage): quy đổi thang 10 sang thang 100%
             double baseRating = m.getRating() != null ? m.getRating() :
                     (m.getDefaultRating() != null ? m.getDefaultRating() : 5.0);
             double ratingPercent = Math.min(100.0, Math.max(0.0, (baseRating / 10.0) * 100.0));
 
-            // c. Phần trăm ưu tiên tổng thể (Bounded trong [0%, 100%]):
-            // 70% từ độ phù hợp thể loại + 30% từ chất lượng tổng thể phim
             double finalPriorityPercent = (genreMatchPercent * 0.7) + (ratingPercent * 0.3);
 
-            // Chỉ đưa vào danh sách nếu phim có ít nhất 1 thể loại thuộc sở thích người dùng
             if (genreMatchPercent > 0) {
                 scoredMovies.add(new ScoredMovie(m, finalPriorityPercent));
             }
         }
 
-        // Sắp xếp giảm dần theo phần trăm ưu tiên
         scoredMovies.sort((a, b) -> Double.compare(b.finalPercentage, a.finalPercentage));
 
         List<MovieResponse> recommendedResponses = new ArrayList<>();
@@ -181,7 +153,6 @@ public class RecommendationService {
             recommendedResponses.add(toResponse(sm.movie, sm.finalPercentage));
         }
 
-        // 5. Nếu chưa đủ số lượng phim (limit = 10) -> Bổ sung các phim điểm cao nhất (Cold Start fallback)
         if (recommendedResponses.size() < limit) {
             Set<Long> alreadyChosenIds = recommendedResponses.stream()
                     .map(MovieResponse::getId)

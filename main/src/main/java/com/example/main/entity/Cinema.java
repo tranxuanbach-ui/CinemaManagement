@@ -24,7 +24,6 @@ public class Cinema {
 
     public Cinema() {}
 
-    // Getters & Setters
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
     public CinemaSystem getSystem() { return system; }

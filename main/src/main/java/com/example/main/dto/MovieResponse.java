@@ -1,4 +1,3 @@
-
 package com.example.main.dto;
 
 import java.time.LocalDate;
@@ -15,7 +14,7 @@ public class MovieResponse {
     private Double rating;
     private Integer runtimeMinutes;
     private List<GenreResponse> genres;
-    private Double matchPercentage; // Phần trăm mức độ ưu tiên/phù hợp (0.0% - 100.0%)
+    private Double matchPercentage;
 
     public MovieResponse() {}
 

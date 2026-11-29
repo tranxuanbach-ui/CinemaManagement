@@ -63,7 +63,6 @@ class ChatbotControllerTest {
 
         MockHttpSession session = new MockHttpSession();
 
-        // Lượt 1: Truy cập /api/chatbot/ không cần đăng nhập
         mockMvc.perform(post("/api/chatbot/")
                         .session(session)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -75,7 +74,6 @@ class ChatbotControllerTest {
                 .andExpect(jsonPath("$.reply").value("Mình đã tìm thấy 2 rạp gần khu vực Cầu Giấy!"))
                 .andExpect(jsonPath("$.quick_replies[0]").value("Không cần"));
 
-        // Lượt 2: Truy cập /api/chatbot dùng lại HttpSession đã lưu state
         ChatbotStateDto step2State = returnedState.copy();
         step2State.setGenreSkipped(true);
         step2State.setPendingStep(ChatbotStep.TIME);
@@ -113,4 +111,3 @@ class ChatbotControllerTest {
                 .andExpect(jsonPath("$.message").exists());
     }
 }
-

@@ -17,7 +17,6 @@ public class GenreService {
 
     private final GenreRepository genreRepository;
 
-    // 1. Lấy danh sách thể loại
     public List<GenreResponse> getAllGenres() {
         return genreRepository.findAll()
                 .stream()
@@ -25,7 +24,6 @@ public class GenreService {
                 .toList();
     }
 
-    // 2. Lấy thể loại theo ID
     public GenreResponse getGenreById(Long id) {
         Genre g = genreRepository.findById(id)
                 .orElseThrow(() ->
@@ -34,7 +32,6 @@ public class GenreService {
         return new GenreResponse(g.getId(), g.getName());
     }
 
-    // 3. Thêm thể loại
     public GenreResponse createGenre(GenreRequest request) {
         if (request.getName() == null || request.getName().isBlank()) {
             throw new IllegalArgumentException(
@@ -55,7 +52,6 @@ public class GenreService {
             savedGenre.getId(), savedGenre.getName());
     }
 
-    // 4. Cập nhật thể loại
     public GenreResponse updateGenre(Long id, GenreRequest request) {
         if (request.getName() == null || request.getName().isBlank()) {
             throw new IllegalArgumentException(
@@ -83,14 +79,12 @@ public class GenreService {
             updatedGenre.getId(), updatedGenre.getName());
     }
 
-    // 5. Xóa thể loại
     @Transactional
     public void deleteGenre(Long id) {
         Genre g = genreRepository.findById(id)
                 .orElseThrow(() ->
                     new RuntimeException("Không tìm thấy thể loại"));
 
-        // Xóa liên kết với các phim, không xóa phim
         g.getMovies().forEach(movie ->
                 movie.getGenres().remove(g));
 

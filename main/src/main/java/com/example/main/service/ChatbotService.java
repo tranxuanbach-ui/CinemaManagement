@@ -22,11 +22,6 @@ import java.time.format.DateTimeFormatter;
 import java.util.*;
 import java.util.stream.Collectors;
 
-/**
- * Service xử lý hội thoại tư vấn phim thông minh thông qua mô hình ngôn ngữ lớn (Gemini Flash Lite).
- * Trò chuyện tự nhiên, tư vấn phim theo sở thích và tâm trạng của khán giả,
- * tự động liên kết các thẻ phim tương tác và chỉ hỏi địa điểm khi khách hàng đã chọn được phim ưng ý.
- */
 @Service
 @Slf4j
 public class ChatbotService {
@@ -85,7 +80,6 @@ public class ChatbotService {
         String conversationId = resolveConversationId(request);
         String userMessage = request != null && request.getMessage() != null ? request.getMessage().trim() : "";
 
-        // Khi người dùng mới mở chat hoặc gửi tin nhắn rỗng
         if (userMessage.isBlank()) {
             return ChatbotResponse.builder()
                     .conversationId(conversationId)
@@ -98,7 +92,6 @@ public class ChatbotService {
                     .build();
         }
 
-        // Người dùng yêu cầu reset hoặc làm mới hội thoại
         if (isResetCommand(userMessage)) {
             return ChatbotResponse.builder()
                     .conversationId(UUID.randomUUID().toString())
@@ -122,7 +115,6 @@ public class ChatbotService {
                 : null;
         Optional<String> geminiReplyOpt = geminiClient.generateChatResponse(userMessage, history, allMovies, allCinemas, userLocation);
 
-        // Trường hợp API bận, lỗi mạng hoặc lượng truy cập cao: thông báo AI đang bận mà không fallback NLP
         if (geminiReplyOpt.isEmpty()) {
             return ChatbotResponse.builder()
                     .conversationId(conversationId)
@@ -138,7 +130,6 @@ public class ChatbotService {
         String replyText = geminiReplyOpt.get();
         LocalDate today = LocalDate.now(clock);
 
-        // Trích xuất các phim được nhắc đến trong câu trả lời của AI để đính kèm thẻ xem chi tiết/đặt vé
         List<ChatbotMovieRecommendationDto> recommendations = matchRecommendedMovies(replyText, allMovies, today);
 
         return ChatbotResponse.builder()
@@ -197,7 +188,6 @@ public class ChatbotService {
         if (containsIgnoreCase(text, fullTitle)) {
             return true;
         }
-        // Với phim có tiêu đề kèm phụ đề (VD "A: B" hoặc "A - B")
         if (fullTitle.contains(":") || fullTitle.contains("-")) {
             String[] segments = fullTitle.split("[:\\-]");
             for (String seg : segments) {

@@ -20,7 +20,6 @@ public class MovieSystemLinkController {
 
     private final MovieSystemLinkService linkService;
 
-    // Lọc linh hoạt: GET /api/movie-system-links?movieId=1&systemId=2 (khách tự do xem)
     @GetMapping
     public ResponseEntity<ApiResponse<List<MovieSystemLinkResponse>>> getAllLinks(
             @RequestParam(required = false) Long movieId,
@@ -53,7 +52,6 @@ public class MovieSystemLinkController {
         return ResponseEntity.ok(ApiResponse.success("Cập nhật liên kết phim thành công", updated));
     }
 
-    // Cả ADMIN và STAFF đều có quyền xóa liên kết
     @DeleteMapping("/{id}")
     @PreAuthorize("hasAnyRole('ADMIN', 'STAFF')")
     public ResponseEntity<ApiResponse<Void>> deleteLink(@PathVariable Long id) {

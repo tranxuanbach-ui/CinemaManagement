@@ -16,7 +16,7 @@ import java.util.List;
 @AllArgsConstructor
 @Builder
 public class User {
-    
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
@@ -29,12 +29,10 @@ public class User {
     @Column(length = 1000)
     @Builder.Default
     private String avatar_url = "/media/logo.png";
-    // @Column(columnDefinition = "TEXT")
-    // private String bio;
     @Column(nullable = false)
     @Builder.Default
     private Boolean enabled = true;
-    
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
     @Builder.Default

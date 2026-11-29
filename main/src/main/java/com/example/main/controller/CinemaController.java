@@ -20,7 +20,6 @@ public class CinemaController {
 
     private final CinemaService cinemaService;
 
-    // Lấy toàn bộ rạp hoặc lọc theo hệ thống rạp: GET /api/cinemas?systemId=1 (khách tự do xem)
     @GetMapping
     public ResponseEntity<ApiResponse<List<CinemaResponse>>> getAllCinemas(
             @RequestParam(required = false) Long systemId) {

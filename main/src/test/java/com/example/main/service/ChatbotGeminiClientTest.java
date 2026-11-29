@@ -85,10 +85,8 @@ class ChatbotGeminiClientTest {
         assertNotNull(contents);
         assertFalse(contents.isEmpty());
 
-        // Turn đầu tiên phải là "user"
         assertEquals("user", contents.get(0).get("role"));
 
-        // Turn cuối cùng phải là "user" với nội dung tin nhắn hiện tại
         Map<String, Object> lastTurn = contents.get(contents.size() - 1);
         assertEquals("user", lastTurn.get("role"));
 
