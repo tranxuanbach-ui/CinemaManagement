@@ -85,7 +85,6 @@ public class DataImportService {
         List<String> deletedMovieTitles = new ArrayList<>();
         int totalShowtimesImported = 0;
 
-        // Phim trong DB khớp với JSON (theo tên hoặc trailer); phim không khớp sẽ bị xóa ở cuối
         Set<Long> matchedMovieIds = new HashSet<>();
         Map<String, Movie> moviesByTrailerId = new HashMap<>();
         for (Movie m : movieRepository.findAll()) {
@@ -101,7 +100,6 @@ public class DataImportService {
             Optional<Movie> existingOpt = movieRepository.findByTitleIgnoreCase(title)
                     .filter(m -> !matchedMovieIds.contains(m.getId()));
             if (existingOpt.isEmpty()) {
-                // Cùng phim nhưng đổi tên (vd "Điểm Mù" -> "You Can See Everything - Điểm Mù"): khớp theo trailer
                 String tid = extractTrailerId(mNode.path("trailer").asText(""));
                 Movie byTrailer = tid != null ? moviesByTrailerId.get(tid) : null;
                 if (byTrailer != null && !matchedMovieIds.contains(byTrailer.getId())) {
