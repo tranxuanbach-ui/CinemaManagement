@@ -106,7 +106,7 @@ public class DataImportService {
                     log.info("-> Phim '{}' (#{}) được đổi tên thành '{}' (khớp trailer)", byTrailer.getTitle(), byTrailer.getId(), title);
                     byTrailer.setTitle(title);
                     existingOpt = Optional.of(byTrailer);
-                }
+                } 
             }
             boolean isExisting = existingOpt.isPresent();
             existingOpt.ifPresent(m -> matchedMovieIds.add(m.getId()));
@@ -323,7 +323,7 @@ public class DataImportService {
         }
 
         String[] candidateResources = {
-                "data/data_phim_json.java"
+                "data/data_phim_java.json"
         };
         for (String res : candidateResources) {
             try {
